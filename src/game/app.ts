@@ -662,7 +662,7 @@ export class Game {
       state.weather = this.fx.hudWeather;
       // the view is showing but the mouse is free (a refused pointer capture, or Escape): say how to get back in
       state.interact = hf.visible && !this.input.locked && !this.noLock && !ui.wantsPointer ? CLICK_PROMPT : this.explore.prompt;
-      state.tutorial = this.explore.tutorial;
+      state.tutorial = m.mode.id === 'roam' ? this.explore.tutorial : null; // lessons wait while a match is on
       if (this.respawn && !me.alive) {
         const left = Math.max(0, me.respawnAt - m.sim.time);
         if (left > this.respawnTotal) this.respawnTotal = left;
