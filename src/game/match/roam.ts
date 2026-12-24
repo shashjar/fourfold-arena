@@ -8,7 +8,7 @@ import type { Match } from './match';
 import type { BotGoal, Fighter, ModeDef, SpawnChoice } from './types';
 
 const DUMMY = 'dummy';
-/** In free roam the bots wander and spar with each other; they leave people alone until hit. */
+/** In free roam the bots wander the island and mind their own business until someone hits them. */
 const SPAR: BotGoal = { kind: 'wander', spar: true };
 let checkAt = 0;
 

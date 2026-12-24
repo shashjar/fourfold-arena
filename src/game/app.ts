@@ -24,6 +24,7 @@ import { WorldQuery } from '../world/query';
 import { WorldView } from '../world/render/worldview';
 import { FpCamera, type CameraFrame } from './camera';
 import { loadContent } from './content';
+import { Explore } from './explore';
 import { HudBuilder, bearingTo, rosterRows, type HudFrame } from './hud';
 import { PlayerIntent } from './intent';
 import { Match } from './match/match';
@@ -63,6 +64,7 @@ export class Game {
   vfx!: Vfx;
   cam!: FpCamera;
   fx!: WorldFx;
+  explore!: Explore;
   readonly intent: PlayerIntent;
   readonly loop: GameLoop;
 
@@ -90,8 +92,6 @@ export class Game {
   private rosterDirty = true;
   private modeAt = 0;
   private connecting = false;
-  private lastPlace = '';
-  private placeAt = 0;
   private combatHeat = 0;
   private readonly noLock: boolean;
 
@@ -142,6 +142,9 @@ export class Game {
       this.vfx.onShake = (strength) => this.cam.shake(strength);
       this.vfx.onFlash = (strength) => this.env.flash(strength);
       this.fx = new WorldFx(this.env, this.audio, this.world, this.query);
+      this.explore = new Explore({
+        world: this.world, query: this.query, scene: this.gr.scene, ui, audio: this.audio, vfx: this.vfx, input: this.input, settings: s,
+      });
       this.applySettings();
       ui.setLoading('Lighting the lanterns', 0.92);
       await nextFrame();
@@ -407,6 +410,7 @@ export class Game {
     );
 
     match.start();
+    this.explore.enter(match);
     this.fx.snapWeather(match.env.weather);
     this.snapCamera();
 
@@ -425,7 +429,6 @@ export class Game {
     this.fx.setMusic('explore', 0.4);
     ui.banner('The Isle of Quire', solo ? 'Free roam' : `Room ${code} · Tab shows who is here`, 4);
     this.rosterDirty = true;
-    this.lastPlace = '';
   }
 
   private leaveRoom(silent = false): void {
@@ -434,6 +437,7 @@ export class Game {
     this.session = null;
     for (const off of this.offs) off();
     this.offs.length = 0;
+    this.explore.leave();
     this.props?.dispose();
     this.props = null;
     this.combat?.dispose();
@@ -520,6 +524,7 @@ export class Game {
       if (f) mk.color = fighterTextColor(f.def.colors);
       out.push(mk);
     }
+    this.explore.markers(out);
     return out;
   }
 
@@ -610,6 +615,7 @@ export class Game {
       this.combat?.setView(me ? me.id : -1);
       this.combat?.update(dt);
       this.props?.update(dt);
+      this.explore.update(dt, me, this.gr.camera);
     }
     this.vfx.update(dt, this.gr.camera);
 
@@ -622,6 +628,7 @@ export class Game {
     this.updateHud(dt, m, me);
     this.gr.post.setDesaturation(me && !me.alive ? 0.75 : (this.screenFx.hush ?? 0) * 0.8);
     this.gr.render(dt);
+    this.input.endFrame();
   }
 
   private updateHud(dt: number, m: Match | null, me: SimFighter | null): void {
@@ -654,7 +661,8 @@ export class Game {
       const state = this.hud.build(m, me, hf);
       state.weather = this.fx.hudWeather;
       // the view is showing but the mouse is free (a refused pointer capture, or Escape): say how to get back in
-      state.interact = hf.visible && !this.input.locked && !this.noLock && !ui.wantsPointer ? CLICK_PROMPT : null;
+      state.interact = hf.visible && !this.input.locked && !this.noLock && !ui.wantsPointer ? CLICK_PROMPT : this.explore.prompt;
+      state.tutorial = this.explore.tutorial;
       if (this.respawn && !me.alive) {
         const left = Math.max(0, me.respawnAt - m.sim.time);
         if (left > this.respawnTotal) this.respawnTotal = left;
@@ -667,13 +675,6 @@ export class Game {
       ui.setHud(state);
 
       if (slow) {
-        // the name of a place, once, as you walk into it
-        const place = this.query.placeNameAt(me.body.pos.x, me.body.pos.z);
-        if (place && place !== this.lastPlace && now > this.placeAt) {
-          this.lastPlace = place;
-          this.placeAt = now + 6;
-          ui.placeToast(place);
-        }
         // music follows the fighting
         this.combatHeat = Math.max(0, this.combatHeat - 0.15 / 9);
         if (m.mode.phase !== 'ended') this.fx.setMusic(this.combatHeat > 0.45 ? 'combat' : this.combatHeat > 0.05 ? 'tension' : 'explore', 0.3 + this.combatHeat * 0.6);

@@ -22,7 +22,7 @@ export type BotGoal =
   /** Stand on a spot: never leaves the circle, fights only what it can reach from inside it. */
   | { kind: 'hold'; pos: Vec3; radius: number }
   /** Stroll between points of interest (or around where it stands), fighting only what comes close or attacks it. */
-  | { kind: 'wander'; points?: readonly Vec3[]; /** Sparring manners: fight other bots, but a person only once they have hit this bot. */ spar?: boolean }
+  | { kind: 'wander'; points?: readonly Vec3[]; /** Sparring manners: fight only whoever hit this bot first. */ spar?: boolean }
   /** Stay near a fighter and fight beside it. */
   | { kind: 'follow'; fighterId: number }
   /** Stand and look around. Never attacks; still steps out of danger. */

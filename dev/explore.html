@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fourfold Arena · exploring the Isle of Quire</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #0b0f14; overflow: hidden; }
+      canvas { display: block; width: 100vw; height: 100vh; }
+      #ui { position: fixed; inset: 0; pointer-events: none; }
+      #ui > * { pointer-events: auto; }
+      #dbg {
+        position: fixed; left: 12px; top: 64px; z-index: 50; color: #e8eef6; opacity: 0.85;
+        font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        text-shadow: 0 1px 2px #000; pointer-events: none; white-space: pre;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="ui"></div>
+    <div id="dbg"></div>
+    <script type="module" src="./explore.ts"></script>
+  </body>
+</html>
