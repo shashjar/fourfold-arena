@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fourfold Arena — VFX library</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #0b0f14; overflow: hidden; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      canvas { display: block; }
+      #hud { position: fixed; left: 12px; top: 10px; color: #f3e9d8; font-size: 12px; line-height: 1.5; text-shadow: 0 1px 2px #000; pointer-events: none; white-space: pre; }
+      #nav { position: fixed; left: 12px; bottom: 10px; right: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+      #nav a { color: #f3e9d8; font-size: 12px; text-decoration: none; padding: 3px 8px; border: 1px solid #f3e9d855; border-radius: 3px; background: #0b0f1499; }
+      #nav a.on { background: #f3e9d8; color: #0b0f14; }
+      .label { position: fixed; transform: translate(-50%, 0); color: #f3e9d8; font-size: 11px; text-shadow: 0 1px 2px #000; pointer-events: none; white-space: nowrap; }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="hud"></div>
+    <div id="nav"></div>
+    <script type="module" src="./vfx.ts"></script>
+  </body>
+</html>
