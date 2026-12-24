@@ -9,6 +9,7 @@ import type { Vfx } from '../render/vfx';
 import type { Sim } from '../sim';
 import type { DamageNumberKind, HitMarkerKind } from '../ui/api';
 import type { WorldData } from '../world/api';
+import { createBotDriver } from './bots';
 import type { FpCamera } from './camera';
 import { ROAM } from './match/roam';
 import type { BotDriver, ModeDef } from './match/types';
@@ -47,9 +48,6 @@ export function createCombatView(_deps: CombatDeps): CombatLike | null {
   return null;
 }
 
-export function createBots(_sim: Sim, _world: WorldData): BotDriver {
-  return {
-    add() { /* no bots in this build */ }, remove() { /* none */ }, has: () => false, update() { /* none */ },
-    setGoal() { /* none */ }, setSkill() { /* none */ }, pickName: () => 'Bot', tag: () => '',
-  };
+export function createBots(sim: Sim, _world: WorldData): BotDriver {
+  return createBotDriver(sim);
 }
