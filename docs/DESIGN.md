@@ -73,7 +73,8 @@ The strafe key held at a Heavy's release bends it: left/right hooks the shot, ba
   0.6 per point blocked (double from heavies). Regenerates 30/s after 0.8 s without spending. At zero you
   are **winded**: strikes do 60% and a blocked hit breaks your guard (1.2 s stagger). You can always attack.
 - **Guard** blocks 70% from the front 140°. Heavies and shoves beat it; it beats strikes.
-- **Wind-ups** are at least 0.28 s on anything damaging, and 0.5 s with a visible tell above 50 damage.
+- **Wind-ups**: strikes 0.08–0.2 s (they are weak and their projectiles are slow); heavies and techniques at
+  least 0.28 s; anything above 50 damage at least 0.5 s with a visible tell.
 - **Projectiles** travel 14–55 m/s; only lightning is faster, and it has to charge.
 - **Knockback** grows with the victim's missing health, ×1 at full to ×2 at empty.
 - **Hard control** (Frozen, Rooted, Shocked, Launched-by-control) lasts at most 1.5 s, then 4 s immunity.

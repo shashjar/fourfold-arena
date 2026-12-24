@@ -192,6 +192,12 @@ export interface HitResult {
   dir: Vec3;
   /** Ability id that caused it, when known. */
   ability?: string;
+  /** Entity (projectile / zone) that caused it, when there was one. */
+  entity?: number;
+  /** Damage removed by the victim's guard (for the `blocked` statistic). */
+  blocked?: number;
+  /** Seconds the attacker is staggered by this result (a melee blow that was Turned). Applied by the attacker's owner. */
+  stagger?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -276,6 +282,8 @@ export interface ZoneDef {
   /** Radius grows from this fraction to full over `growTime` seconds. */
   growFrom?: number;
   growTime?: number;
+  /** The centre follows its owner's (displayed) feet: auras, storms carried by a fighter. */
+  follow?: boolean;
   /** Owner-of-the-victim hook, each tick a local fighter is inside. */
   onInside?(sim: ISim, z: Zone, f: Fighter, dt: number): void;
   /** Zone-owner hooks. */
@@ -340,6 +348,8 @@ export interface Projectile extends EntityBase {
   turns: number;
   /** Homing target fighter id, or -1. */
   target: number;
+  /** A non-owner copy that has reached the world: it stays put (hide it) until the owner's removal arrives. */
+  stopped?: boolean;
 }
 export interface Zone extends EntityBase {
   kind: 'zone';
@@ -357,7 +367,7 @@ export interface Construct extends EntityBase {
   until: number;
   /** 0–1 how far it has risen. */
   rise: number;
-  /** Seconds remaining of Slump (takes double damage). */
+  /** Session time until which it is Slumped (takes double damage); 0 = not Slumped. */
   slumpUntil: number;
 }
 export type Entity = Projectile | Zone | Construct;
@@ -428,6 +438,9 @@ export interface AbilityDef {
   /**
    * The moves. One step for most abilities; several for the strike chain
    * (advances on each use, resets after 0.9 s idle).
+   * In any other slot several steps are one scripted combo: a single press plays
+   * them in order (windup → release → recover → next windup…), paying the
+   * cooldown and Breath once, at the first release.
    */
   steps: AbilityStep[];
   /**
@@ -435,8 +448,14 @@ export interface AbilityDef {
    * button-up (or at `max`). `charge` passed to release() is 0–1.
    */
   hold?: { max: number; moveMul?: number };
-  /** Sustained: after release, `tick` runs every frame for `duration` seconds (dashes, channels, flight). */
-  sustain?: { duration: number; tick?(sim: ISim, f: Fighter, dt: number, t: number): void; end?(sim: ISim, f: Fighter, interrupted: boolean): void; cancelOnRelease?: boolean };
+  /**
+   * Sustained: after release, `tick` runs every frame for `duration` seconds (dashes, channels, flight).
+   * By default the fighter is busy for the whole sustain (no other action can start) and a stagger, freeze or
+   * KO interrupts it (`end(…, true)`). With `background` the sustain runs beside everything else instead
+   * (buffs, heal-over-time, flight you can attack from): the action goes straight to recovery, only a KO or a
+   * fighter change interrupts it, and `cancelOnRelease` is ignored.
+   */
+  sustain?: { duration: number; tick?(sim: ISim, f: Fighter, dt: number, t: number): void; end?(sim: ISim, f: Fighter, interrupted: boolean): void; cancelOnRelease?: boolean; background?: boolean };
   /** Movement speed multiplier during windup and sustain (default 1; 0 roots). */
   moveMul?: number;
   /** Must be standing on the ground to start. */
@@ -454,6 +473,10 @@ export interface GuardDef {
   icon: IconId;
   /** Fraction of damage removed from frontal hits (default TUNING.guardReduction). */
   reduction?: number;
+  /** Override of `reduction` for hits struck by a projectile (1 swallows them whole). */
+  projectileReduction?: number;
+  /** Override of `reduction` for `melee` hits (0 lets them land fully). */
+  meleeReduction?: number;
   /** Movement multiplier while guarding (default 0.55). */
   moveMul?: number;
   /** Victim-owner hooks. */
@@ -671,7 +694,12 @@ export interface Cue {
 // Network seam
 // ---------------------------------------------------------------------------
 
-/** Combat events on the reliable channel. Compact keys: these are sent often. */
+/**
+ * Combat events on the reliable channel. Compact keys: these are sent often.
+ * `tm` is always the sender's session time: the spawn time of an entity (receivers fast-forward
+ * their copy by its age) or the time a hit was claimed (compared with dodge frames).
+ * The team of an entity is the team of its owner `o` on the receiving client.
+ */
 export type SimNetEvent =
   /** Spawn projectile. */
   | { t: 'sp'; id: number; a: string; o: number; tm: number; p: number[]; d: number[]; c: number; dm: number; tg: number; tn: number }
@@ -681,15 +709,15 @@ export type SimNetEvent =
   | { t: 'sc'; id: number; a: string; o: number; tm: number; p: number[]; y: number; s: number; l: number }
   /** Remove entity. */
   | { t: 'rm'; id: number; r: RemoveReason; p: number[]; n?: number[] }
-  /** Hit claim, sent to the victim's owner. */
+  /** Hit claim, sent to the victim's owner. `e` is the entity that struck (0 = none); negative when the entity only caused the hit (explosion, zone) and so cannot be Turned back. */
   | { t: 'hit'; to: number; from: number; s: HitSpec; d: number[]; p: number[]; e: number; ab: string; tm: number }
   /** Hit result, broadcast by the victim's owner. */
   | { t: 'res'; r: HitResult }
   /** Damage to a construct, sent to the host; the host broadcasts 'chp'. */
   | { t: 'cd'; id: number; from: number; dmg: number; v: Verb; p: number[] }
   | { t: 'chp'; id: number; hp: number; dmg: number; by: number; p: number[]; sl: number }
-  /** Heal / helpful status request, sent to the target's owner. */
-  | { t: 'heal'; to: number; from: number; amt: number }
+  /** Heal / shield (`sh`) / helpful status request, sent to the target's owner. An 'st' with dur <= 0 clears the status. */
+  | { t: 'heal'; to: number; from: number; amt: number; sh?: number }
   | { t: 'st'; to: number; from: number; s: Status; dur: number; mag: number }
   /** Action phase change of a fighter, for avatars. */
   | { t: 'act'; f: number; ab: string; st: number; ph: 'windup' | 'release' | 'sustainEnd' | 'cancel'; c: number }
@@ -724,6 +752,8 @@ export interface SpawnProjectileOpts {
   damageMul?: number;
   /** Homing target fighter id. */
   target?: number;
+  /** Times it has already been returned by a Turn (each multiplies speed by TUNING.turnSpeedMul). */
+  turns?: number;
 }
 
 export interface HitOpts {
@@ -789,6 +819,8 @@ export interface ISim {
   constructsInSphere(center: Vec3, radius: number): Construct[];
   zonesAt(pos: Vec3): Zone[];
   lineOfSight(a: Vec3, b: Vec3): boolean;
+  /** True if an obscuring zone (steam, dust) lies between two points. For bots and outlines. */
+  obscured(a: Vec3, b: Vec3): boolean;
 
   // ---- consequences (attacker must be local) -------------------------------
   hit(attacker: Fighter, victim: Fighter, spec: HitSpec, opts?: HitOpts): void;
@@ -816,6 +848,8 @@ export interface ISim {
   /** Scripted dash along `dir` covering `distance` in `duration`; `dodge` = seconds of hit immunity. */
   dash(f: Fighter, dir: Vec3, distance: number, duration: number, opts?: { dodge?: number; keep?: number }): void;
   setMode(f: Fighter, mode: MoveMode, duration?: number): void;
+  /** Blink: move the body at once (remote avatars snap instead of gliding). `snap` drops it onto the ground below. */
+  teleport(f: Fighter, pos: Vec3, snap?: boolean): void;
   spendBreath(f: Fighter, amount: number): void;
   addBreath(f: Fighter, amount: number): void;
   addUlt(f: Fighter, percent: number): void;
