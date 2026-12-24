@@ -11,7 +11,7 @@ import type { DamageNumberKind, HitMarkerKind } from '../ui/api';
 import type { WorldData } from '../world/api';
 import { createBotDriver } from './bots';
 import type { FpCamera } from './camera';
-import { ROAM } from './match/roam';
+import { ALL_MODES } from './match/modes';
 import type { BotDriver, ModeDef } from './match/types';
 
 export interface CombatHudSink {
@@ -42,7 +42,7 @@ export interface CombatLike {
   dispose(): void;
 }
 
-export const GAME_MODES: Record<string, ModeDef> = { roam: ROAM };
+export const GAME_MODES: Record<string, ModeDef> = ALL_MODES;
 
 export function createCombatView(_deps: CombatDeps): CombatLike | null {
   return null;
