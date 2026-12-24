@@ -768,6 +768,7 @@ export class BotBrain {
         return dx * dx + dz * dz <= 24 * 24 || o.id === lead.lastAttacker;
       }
       case 'wander': {
+        if (g.spar && !o.isBot) return feels || o.id === this.targetId;
         const dx = p.x - f.body.pos.x, dz = p.z - f.body.pos.z;
         return feels || o.id === this.targetId || dx * dx + dz * dz <= 16 * 16;
       }

@@ -54,7 +54,7 @@ export type BotGoal =
   | { kind: 'fight' }
   | { kind: 'defend'; pos: Vec3; radius: number }
   | { kind: 'hold'; pos: Vec3; radius: number }
-  | { kind: 'wander' }
+  | { kind: 'wander'; /** Sparring manners: fight other bots, but a person only once they have hit this bot. */ spar?: boolean }
   | { kind: 'follow'; fighterId: number }
   | { kind: 'idle' };
 

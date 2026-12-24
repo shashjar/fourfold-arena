@@ -5,9 +5,11 @@ import { v3 } from '../../core/math';
 import { hasFighter } from '../../sim/registry';
 import type { Poi } from '../../world/api';
 import type { Match } from './match';
-import type { Fighter, ModeDef, SpawnChoice } from './types';
+import type { BotGoal, Fighter, ModeDef, SpawnChoice } from './types';
 
 const DUMMY = 'dummy';
+/** In free roam the bots wander and spar with each other; they leave people alone until hit. */
+const SPAR: BotGoal = { kind: 'wander', spar: true };
 let checkAt = 0;
 
 const dummySpots = (m: Match): Poi[] => m.world.data.pois.filter((p) => p.kind === 'dummy');
@@ -47,10 +49,22 @@ export const ROAM: ModeDef = {
   },
 
   hostJoin(m, f) {
-    if (f.def.id !== DUMMY) return;
-    m.botGoal(f.id, { kind: 'idle' });
-    const at = spotFor(m, f);
-    if (at) m.sim.respawn(f, at.pos, at.yaw);
+    if (f.def.id === DUMMY) {
+      m.botGoal(f.id, { kind: 'idle' });
+      const at = spotFor(m, f);
+      if (at) m.sim.respawn(f, at.pos, at.yaw);
+    } else if (f.isBot) {
+      m.botGoal(f.id, SPAR);
+    }
+  },
+
+  hostResume(m) {
+    for (const f of m.sim.fighterList) if (f.isBot && f.local) m.botGoal(f.id, f.def.id === DUMMY ? { kind: 'idle' } : SPAR);
+  },
+
+  hostStart(m) {
+    // back from another mode: the bots return to wandering and sparring
+    for (const f of m.sim.fighterList) if (f.isBot && f.local && f.def.id !== DUMMY) m.botGoal(f.id, SPAR);
   },
 
   exit(m) {
