@@ -2,7 +2,8 @@ import { defineConfig } from 'vite';
 
 // FA_STATIC=1 serves the sources without watching them: for automated browser tests that must not be
 // reloaded when a file changes underneath them.
-const frozen = process.env.FA_STATIC === '1';
+const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {};
+const frozen = env.FA_STATIC === '1';
 
 export default defineConfig({
   base: './',
