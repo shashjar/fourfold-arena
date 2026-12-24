@@ -41,6 +41,8 @@ export interface RayHit {
   collider?: Collider;
   /** DynamicCollider.id for 'dynamic' hits. */
   dynId?: number;
+  /** FluidKind of the surface for 'fluid' hits. */
+  fluidKind?: number;
 }
 
 export interface CastOptions {
@@ -81,6 +83,16 @@ export interface ICollisionWorld {
   groundHeight(x: number, z: number, fromY: number): number;
   /** True if nothing solid lies between two points (terrain + colliders). */
   lineOfSight(a: Vec3, b: Vec3, opts?: CastOptions): boolean;
+  /**
+   * Broadphase gather used by the character controller: writes every player-blocking collider
+   * (static first, then dynamic) whose bounds overlap the axis-aligned box into `out`, and the
+   * owning DynamicCollider (or null for static ones) into `outDyn` at the same index.
+   * Returns the count; entries past it are stale. Colliders flagged noPlayer are skipped.
+   */
+  collect(
+    minX: number, minY: number, minZ: number, maxX: number, maxY: number, maxZ: number,
+    out: Collider[], outDyn: (DynamicCollider | null)[],
+  ): number;
 }
 
 // ---------------------------------------------------------------------------
@@ -174,7 +186,7 @@ export const DEFAULT_MOVE_STATS: MoveStats = {
   swimSpeed: 4.2,
   waterSpeedMul: 1,
   stepHeight: 0.5,
-  maxSlope: 0.9,
+  maxSlope: 0.8,
   glideFallSpeed: 1.6,
   glideSpeed: 11,
   speedMul: 1,
