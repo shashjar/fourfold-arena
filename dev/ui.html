@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fourfold Arena · interface demo</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #0b0f14; overflow: hidden; }
+      #world { position: fixed; inset: 0; overflow: hidden; background: #29586f; }
+      #world svg { position: absolute; inset: -3%; width: 106%; height: 106%; display: block; animation: sway 26s ease-in-out infinite alternate; }
+      @keyframes sway { from { transform: translate(-1.2%, 0.4%); } to { transform: translate(1.2%, -0.4%); } }
+      .drift { animation: drift 70s linear infinite alternate; }
+      @keyframes drift { from { transform: translateX(-60px); } to { transform: translateX(90px); } }
+      .glint { animation: glint 3.2s ease-in-out infinite alternate; }
+      @keyframes glint { from { opacity: 0.25; } to { opacity: 0.7; } }
+      .lava { animation: lava 2.2s ease-in-out infinite alternate; }
+      @keyframes lava { from { opacity: 0.65; } to { opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) { #world svg, .drift, .glint, .lava { animation: none; } }
+      #ui { position: fixed; inset: 0; }
+      #nav {
+        position: fixed; left: 8px; top: 8px; z-index: 10; display: none; flex-wrap: wrap; gap: 4px; max-width: 60vw;
+        padding: 6px; border-radius: 8px; background: rgba(8, 14, 20, 0.85); font: 12px/1 system-ui, sans-serif;
+      }
+      #nav.on { display: flex; }
+      #nav a { color: #f6ecd8; text-decoration: none; padding: 4px 7px; border-radius: 5px; background: rgba(246, 236, 216, 0.1); }
+      #nav a:hover { background: rgba(207, 154, 82, 0.5); }
+    </style>
+  </head>
+  <body>
+    <div id="world">
+      <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#2c6788" /><stop offset="0.45" stop-color="#6fb0bd" /><stop offset="0.78" stop-color="#f1d7a6" /><stop offset="1" stop-color="#f6c58a" />
+          </linearGradient>
+          <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+            <stop offset="0" stop-color="#fff6dc" /><stop offset="0.25" stop-color="#ffe3a6" stop-opacity="0.9" /><stop offset="1" stop-color="#ffd28a" stop-opacity="0" />
+          </radialGradient>
+          <linearGradient id="lake" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#8fd0cf" /><stop offset="0.35" stop-color="#2f93a6" /><stop offset="1" stop-color="#1b5a73" />
+          </linearGradient>
+          <linearGradient id="grass" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#6fa765" /><stop offset="1" stop-color="#2c5a3d" />
+          </linearGradient>
+          <linearGradient id="basalt" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#5a5560" /><stop offset="1" stop-color="#2b2a35" />
+          </linearGradient>
+          <linearGradient id="karst" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#e9e6d2" /><stop offset="1" stop-color="#8fa79a" />
+          </linearGradient>
+          <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+            <stop offset="0" stop-color="#ff9a3a" stop-opacity="0.95" /><stop offset="1" stop-color="#ff7a1a" stop-opacity="0" />
+          </radialGradient>
+        </defs>
+        <rect width="1600" height="900" fill="url(#sky)" />
+        <circle cx="1180" cy="380" r="260" fill="url(#sun)" />
+        <g class="drift" fill="#fff5df" opacity="0.75">
+          <ellipse cx="300" cy="150" rx="170" ry="26" /><ellipse cx="420" cy="172" rx="120" ry="18" />
+          <ellipse cx="980" cy="110" rx="210" ry="22" /><ellipse cx="1320" cy="210" rx="150" ry="16" />
+          <ellipse cx="700" cy="250" rx="130" ry="12" opacity="0.7" />
+        </g>
+        <!-- far ridges -->
+        <path d="M0 470 120 430 230 452 330 404 470 446 590 420 720 452 860 410 1000 448 1130 418 1290 452 1420 414 1600 450V560H0Z" fill="#6f95a6" opacity="0.8" />
+        <!-- Reedcrown: pale karst pinnacles (north) -->
+        <g fill="url(#karst)">
+          <path d="M150 560 168 330 182 300 198 350 214 560Z" /><path d="M214 560 236 250 252 214 270 262 292 560Z" />
+          <path d="M292 560 308 372 322 344 340 392 352 560Z" /><path d="M352 560 372 292 386 268 402 316 418 560Z" />
+          <path d="M70 560 92 402 106 380 120 420 138 560Z" opacity="0.85" />
+        </g>
+        <path d="M262 300c-8 60-8 150-2 250" stroke="#eaf7f7" stroke-width="7" fill="none" opacity="0.75" />
+        <!-- Kiln Chorus: basalt and a lava rift (east) -->
+        <path d="M1130 560 1230 372 1290 350 1340 300 1390 344 1470 330 1600 420V560Z" fill="url(#basalt)" />
+        <ellipse class="lava" cx="1345" cy="318" rx="110" ry="60" fill="url(#glow)" />
+        <path class="lava" d="M1336 312 1320 380 1342 430 1318 500 1336 560" stroke="#ff8a2a" stroke-width="7" fill="none" stroke-linecap="round" />
+        <!-- Drumhead mesas (west of centre) -->
+        <path d="M430 560 452 452h120l18 44h70l24 64Z" fill="#b07a47" /><path d="M452 452h120l-8-14H462Z" fill="#d7a468" />
+        <!-- the Bowl and the Rest -->
+        <rect y="552" width="1600" height="150" fill="url(#lake)" />
+        <g class="glint" stroke="#e9fbf7" stroke-width="3" stroke-linecap="round">
+          <path d="M420 600h90M700 624h130M980 596h70M1160 640h120M260 650h80M860 668h60" />
+        </g>
+        <path d="M772 560 790 250 800 214 812 250 828 560Z" fill="url(#basalt)" />
+        <path d="M790 228h20v-10a10 10 0 0 0-20 0Z" fill="#cf9a52" /><circle cx="800" cy="232" r="4" fill="#8f5f2e" />
+        <path d="M790 560 800 600 812 560Z" fill="#17475c" opacity="0.6" />
+        <!-- near shore: Tuning Green -->
+        <path d="M0 690C200 640 420 668 640 690s520-52 960-18V900H0Z" fill="url(#grass)" />
+        <path d="M0 900C120 800 300 760 470 772c160 12 180 70 120 128Z" fill="#e2cf9f" opacity="0.92" />
+        <path d="M1600 900V760c-150 20-290 62-380 140Z" fill="#244c36" />
+        <!-- a string of bells -->
+        <g stroke="#3a2a18" stroke-width="5" fill="none"><path d="M1010 742V640M1250 730V610" /><path d="M1010 650c80 40 160 36 240-30" stroke-width="2.5" /></g>
+        <g fill="#cf9a52" stroke="#8f5f2e" stroke-width="2">
+          <path d="M1062 692h26v-12a13 13 0 0 0-26 0Z" /><path d="M1118 704h26v-12a13 13 0 0 0-26 0Z" /><path d="M1176 694h26v-12a13 13 0 0 0-26 0Z" />
+        </g>
+        <!-- gong and duel ring -->
+        <ellipse cx="640" cy="786" rx="150" ry="26" fill="none" stroke="#f0e2c0" stroke-width="6" opacity="0.8" />
+        <g stroke="#3a2a18" stroke-width="6" fill="none"><path d="M352 760V668h76v92" /></g>
+        <circle cx="390" cy="712" r="27" fill="#cf9a52" stroke="#8f5f2e" stroke-width="4" /><circle cx="390" cy="712" r="8" fill="#8f5f2e" />
+        <!-- two sparring figures -->
+        <g>
+          <ellipse cx="600" cy="792" rx="26" ry="6" fill="#0d1f1a" opacity="0.4" /><path d="M588 790 594 740 584 716 600 700 616 716 608 740 614 790Z" fill="#7fe3c4" /><circle cx="600" cy="690" r="11" fill="#f7f3e8" />
+          <ellipse cx="700" cy="798" rx="28" ry="6" fill="#0d1f1a" opacity="0.4" /><path d="M686 796 692 742 680 716 700 698 720 716 710 742 716 796Z" fill="#6a1b2e" /><circle cx="700" cy="688" r="11" fill="#f4e04d" />
+        </g>
+      </svg>
+    </div>
+    <div id="ui"></div>
+    <div id="nav"></div>
+    <script type="module" src="./ui.ts"></script>
+  </body>
+</html>
