@@ -47,6 +47,9 @@ const WEATHERS = ['downpour', 'gale', 'heatwave', 'fog', 'thunderhead', 'hush'] 
 
 const num = (x: unknown, fallback = 0): number => (typeof x === 'number' && Number.isFinite(x) ? x : fallback);
 
+/** Fighters that are part of the scenery or a mode (training dummies, creatures): not counted as players or bots. */
+export const isExtraFighter = (fighterId: string): boolean => fighterId === 'dummy' || fighterId.startsWith('creature.');
+
 export class Match {
   readonly events = new Emitter<MatchEvents>();
   readonly sim: Sim;
@@ -724,7 +727,7 @@ export class Match {
 
   private countBots(): number {
     let n = 0;
-    for (const p of this.session.players.values()) if (p.isBot && !p.fighter.startsWith('creature.')) n++;
+    for (const p of this.session.players.values()) if (p.isBot && !isExtraFighter(p.fighter)) n++;
     return n;
   }
 
@@ -742,7 +745,7 @@ export class Match {
     const used = new Set<string>();
     for (const p of this.session.players.values()) {
       names.add(p.name);
-      if (p.fighter.startsWith('creature.')) continue;
+      if (isExtraFighter(p.fighter)) continue;
       used.add(p.fighter);
       if (p.isBot) botIds.push(p.id); else humans++;
     }

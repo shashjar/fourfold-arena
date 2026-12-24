@@ -4,7 +4,7 @@ import type { Session } from '../net';
 import { TUNING, Status, type Fighter, type Slot } from '../sim/types';
 import type { SimFighter } from '../sim';
 import type { CompassMarker, HudFx, HudSlot, HudState, HudStatus, RosterRow } from '../ui/api';
-import type { Match } from './match/match';
+import { isExtraFighter, type Match } from './match/match';
 
 const SLOTS: readonly Slot[] = ['strike', 'heavy', 'signature', 'tech1', 'tech2', 'mobility', 'guard', 'ultimate'];
 const HUSH_LOCKS: readonly Slot[] = ['signature', 'tech1', 'tech2', 'ultimate'];
@@ -109,7 +109,7 @@ export class HudBuilder {
 export function rosterRows(match: Match, session: Session): RosterRow[] {
   const rows: RosterRow[] = [];
   for (const p of session.players.values()) {
-    if (p.fighter.startsWith('creature.')) continue;
+    if (isExtraFighter(p.fighter)) continue;
     const f = match.sim.fighters.get(p.id);
     const r = match.scores.get(p.id);
     const row: RosterRow = {
