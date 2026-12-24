@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Net demo · Fourfold Arena</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b0f14;
+        --panel: #131a22;
+        --line: #243140;
+        --text: #d7e0ea;
+        --dim: #7f8fa3;
+        --accent: #5fd0ff;
+        --good: #6ee7a0;
+        --warn: #ffcf66;
+        --bad: #ff7a7a;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      main {
+        display: grid;
+        grid-template-columns: minmax(320px, 400px) 1fr;
+        grid-template-rows: auto 1fr;
+        gap: 12px;
+        padding: 12px;
+        height: 100vh;
+      }
+      header {
+        grid-column: 1 / -1;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px 18px;
+        align-items: center;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 10px 14px;
+      }
+      header h1 {
+        font-size: 14px;
+        margin: 0;
+        letter-spacing: 0.04em;
+      }
+      .pill {
+        padding: 2px 8px;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        color: var(--dim);
+      }
+      .pill b {
+        color: var(--text);
+        font-weight: 600;
+      }
+      #status.host b {
+        color: var(--good);
+      }
+      #status.client b {
+        color: var(--accent);
+      }
+      #status.recovering b,
+      #status.connecting b {
+        color: var(--warn);
+      }
+      #status.closed b {
+        color: var(--bad);
+      }
+      #link {
+        flex: 1 1 280px;
+        min-width: 0;
+        background: #0e141b;
+        color: var(--text);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 5px 8px;
+        font: inherit;
+      }
+      button {
+        font: inherit;
+        color: var(--text);
+        background: #1b2632;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 4px 10px;
+        cursor: pointer;
+      }
+      button:hover {
+        border-color: var(--accent);
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      section {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 10px 12px;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      h2 {
+        margin: 0;
+        font-size: 11px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--dim);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 3px 6px;
+        border-bottom: 1px solid var(--line);
+        white-space: nowrap;
+      }
+      th {
+        color: var(--dim);
+        font-weight: 500;
+      }
+      td.num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .dot {
+        display: inline-block;
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        margin-right: 6px;
+      }
+      .tag {
+        color: var(--dim);
+        margin-left: 6px;
+      }
+      #left {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        min-height: 0;
+      }
+      #log {
+        flex: 1;
+        overflow: auto;
+        white-space: pre-wrap;
+        word-break: break-word;
+        color: var(--dim);
+        min-height: 80px;
+      }
+      #log .ev {
+        color: var(--text);
+      }
+      #log .warn {
+        color: var(--warn);
+      }
+      #log .bad {
+        color: var(--bad);
+      }
+      #log .good {
+        color: var(--good);
+      }
+      #stage {
+        flex: 1;
+        min-height: 0;
+        position: relative;
+      }
+      canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+        background: #0e141b;
+        border-radius: 6px;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+      }
+      .hint {
+        color: var(--dim);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>NET DEMO</h1>
+        <span class="pill" id="status">status <b>starting</b></span>
+        <span class="pill">room <b id="room">-</b></span>
+        <span class="pill">via <b id="kind">-</b></span>
+        <span class="pill">rtt <b id="rtt">-</b></span>
+        <span class="pill">clock <b id="clock">-</b></span>
+        <input id="link" readonly aria-label="Room link" />
+        <button id="copy">Copy link</button>
+      </header>
+      <div id="left">
+        <section>
+          <h2>Roster</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>id</th>
+                <th>player</th>
+                <th>team</th>
+                <th class="num">ping</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="roster"></tbody>
+          </table>
+          <div class="row">
+            <button id="addbot">Add bot</button>
+            <button id="hello">Event to all</button>
+            <button id="tohost">Event to host</button>
+            <button id="auto">Autopilot</button>
+            <button id="leave">Leave</button>
+          </div>
+        </section>
+        <section style="flex: 1">
+          <h2>Log</h2>
+          <div id="log"></div>
+        </section>
+      </div>
+      <section>
+        <h2>State replication <span class="hint">· arrow keys or WASD move your dot · hollow ring = your own position, filled = what others see</span></h2>
+        <div id="stage"><canvas id="view"></canvas></div>
+        <div class="hint" id="stats">-</div>
+      </section>
+    </main>
+    <script type="module" src="./net.ts"></script>
+  </body>
+</html>
