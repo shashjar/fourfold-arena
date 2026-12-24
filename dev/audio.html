@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fourfold Arena — audio bench</title>
+    <style>
+      :root {
+        --bg: #0e1116; --panel: #161b22; --line: #2a313c; --ink: #e6e9ee; --dim: #8d97a5;
+        --accent: #d9a441; --bad: #e5604d; --warn: #d6a13a; --good: #5fb37a;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--ink); font: 12px/1.35 ui-sans-serif, system-ui, sans-serif; }
+      header { padding: 10px 14px; border-bottom: 1px solid var(--line); display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+      h1 { font-size: 15px; margin: 0; font-weight: 600; }
+      h2 { font-size: 12px; margin: 14px 0 6px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: 0.06em; }
+      main { padding: 4px 14px 30px; }
+      button, select { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 3px 7px; cursor: pointer; }
+      button:hover { border-color: var(--accent); }
+      button.on { background: #3a2f17; border-color: var(--accent); }
+      .row { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; margin: 3px 0; }
+      .row > .tag { width: 86px; color: var(--dim); flex: none; }
+      label { color: var(--dim); display: inline-flex; gap: 5px; align-items: center; }
+      input[type='range'] { width: 110px; accent-color: var(--accent); }
+      #status { color: var(--dim); }
+      #summary { margin: 8px 0; padding: 8px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: 11px; }
+      #grid { display: grid; gap: 8px; }
+      .card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px; min-width: 0; }
+      .card.fail { border-color: var(--bad); }
+      .card.warn { border-color: var(--warn); }
+      .card .id { font-weight: 600; display: flex; justify-content: space-between; gap: 6px; }
+      .card .id span:last-child { font-weight: 400; color: var(--dim); }
+      .card canvas { width: 100%; display: block; margin: 4px 0; background: #0a0d11; border-radius: 3px; }
+      .card .m { color: var(--dim); font-family: ui-monospace, monospace; font-size: 10.5px; white-space: pre; overflow: hidden; }
+      .card .flag { color: var(--bad); font-weight: 600; }
+      .card.warn .flag { color: var(--warn); }
+      body.gridonly #board { display: none; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Audio bench</h1>
+      <button id="unlock">Unlock audio</button>
+      <span id="status">analysing…</span>
+      <label>master <input id="v-master" type="range" min="0" max="1" step="0.01" value="0.8" /></label>
+      <label>sfx <input id="v-sfx" type="range" min="0" max="1" step="0.01" value="0.9" /></label>
+      <label>music <input id="v-music" type="range" min="0" max="1" step="0.01" value="0.5" /></label>
+      <label>ambience <input id="v-ambience" type="range" min="0" max="1" step="0.01" value="0.7" /></label>
+      <label>muffle <input id="muffle" type="range" min="0" max="1" step="0.01" value="0" /></label>
+      <label>loop pitch <input id="pitch" type="range" min="0.5" max="2.5" step="0.01" value="1" /></label>
+      <label><input id="spatial" type="checkbox" /> orbit the listener</label>
+    </header>
+    <main>
+      <section id="board">
+        <h2>Sounds — click to play, loops toggle</h2>
+        <div id="buttons"></div>
+        <h2>Bells</h2>
+        <div class="row" id="bells"></div>
+        <h2>Music</h2>
+        <div class="row" id="music"></div>
+        <h2>Ambience</h2>
+        <div class="row" id="ambience"></div>
+      </section>
+      <h2>Analysis</h2>
+      <div class="row">
+        <button id="rerun">Analyse all</button>
+        <button id="copy-trims">Copy trims</button>
+        <span id="progress"></span>
+      </div>
+      <div id="summary"></div>
+      <div id="grid"></div>
+    </main>
+    <script type="module" src="./audio.ts"></script>
+  </body>
+</html>
