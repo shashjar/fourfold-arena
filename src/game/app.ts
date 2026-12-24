@@ -15,7 +15,7 @@ import { CharacterController, CollisionWorld } from '../sim/physics';
 import { fighterDef, hasFighter, playableFighters } from '../sim/registry';
 import { Status, type Slot } from '../sim/types';
 import {
-  GameUi, fighterTextColor, type CompassMarker, type DamageNumberKind, type HitMarkerKind, type HudFx, type HudRespawn,
+  GameUi, fighterTextColor, type CompassMarker, type DamageNumberKind, type HitMarkerKind, type HudFx, type HudPrompt, type HudRespawn,
   type KillFeedEntry, type ModeId, type PingKind,
 } from '../ui';
 import type { WorldData } from '../world/api';
@@ -42,6 +42,8 @@ const TIPS = [
   'Ring the bells. The island is listening.',
   'Knockback grows as health falls: finish near a ledge.',
 ];
+
+const CLICK_PROMPT: HudPrompt = { text: 'Click to take control', key: 'Click' };
 
 interface PingMark { id: string; from: number; kind: PingKind; pos: Vec3; until: number }
 
@@ -200,7 +202,7 @@ export class Game {
       this.settings.set('lastFighter', id);
       this.match?.pickFighter(id);
     });
-    ui.on('resume', () => this.input.requestLock());
+    // closing any screen back to the game (Resume included) takes the pointer again
     ui.on('closeScreen', () => { if (this.match) this.input.requestLock(); });
     ui.on('leave', () => this.leaveRoom());
     ui.on('startMode', ({ mode }) => this.match?.ask('mode', mode));
@@ -636,6 +638,8 @@ export class Game {
       }
       const state = this.hud.build(m, me, hf);
       state.weather = this.fx.hudWeather;
+      // the view is showing but the mouse is free (a refused pointer capture, or Escape): say how to get back in
+      state.interact = hf.visible && !this.input.locked && !this.noLock && !ui.wantsPointer ? CLICK_PROMPT : null;
       if (this.respawn && !me.alive) {
         const left = Math.max(0, me.respawnAt - m.sim.time);
         if (left > this.respawnTotal) this.respawnTotal = left;

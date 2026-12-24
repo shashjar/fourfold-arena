@@ -87,6 +87,7 @@ export class Input extends Emitter<InputEvents> {
   bindings: Record<Action, string[]>;
   /** When true, gameplay actions read as up (a menu / chat box is open). */
   uiCapture = false;
+  private lockPendingUntil = 0;
   /** Mouse sensitivity in radians per pixel. */
   sensitivity = 0.0022;
   invertY = false;
@@ -146,10 +147,14 @@ export class Input extends Emitter<InputEvents> {
 
   requestLock(): void {
     if (!this.element || this._locked) return;
+    // one request at a time: a second one while the first is pending can drop the lock in some browsers
+    const now = performance.now();
+    if (now < this.lockPendingUntil) return;
+    this.lockPendingUntil = now + 600;
     try {
       const p = this.element.requestPointerLock() as unknown as Promise<void> | undefined;
-      if (p && typeof p.catch === 'function') p.catch(() => { /* user gesture required; ignore */ });
-    } catch { /* ignore */ }
+      if (p && typeof p.catch === 'function') p.catch(() => { this.lockPendingUntil = 0; /* needs a user gesture; the next click asks again */ });
+    } catch { this.lockPendingUntil = 0; }
   }
 
   exitLock(): void {
@@ -309,7 +314,10 @@ export class Input extends Emitter<InputEvents> {
   };
   private onContextMenu = (e: Event): void => { if (this._locked || this.isCanvasTarget(e)) e.preventDefault(); };
   private onLockChange = (): void => {
+    const was = this._locked;
     this._locked = document.pointerLockElement === this.element;
+    this.lockPendingUntil = 0;
+    if (was === this._locked) return; // some browsers repeat the event without a change
     if (!this._locked) for (const code of [...this.down]) this.setCode(code, false);
     this.emit('lockchange', { locked: this._locked });
   };
