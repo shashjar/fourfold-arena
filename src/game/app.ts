@@ -380,7 +380,13 @@ export class Game {
         this.respawn = r;
         this.respawnTotal = 0;
       }),
-      match.sim.events.on('respawn', ({ f }) => { if (f === match.sim.localPlayer) this.respawn = null; }),
+      match.sim.events.on('respawn', ({ f }) => {
+        if (f !== match.sim.localPlayer) return;
+        this.respawn = null;
+        // face the way the spawn point faces (a duel starts looking at the opponent)
+        this.intent.yaw = f.body.yaw;
+        this.intent.pitch = 0;
+      }),
       session.on('playerJoin', ({ player }) => {
         if (player.isBot) return;
         ui.chatMessage('', `${player.name} joined the room`);
