@@ -13,7 +13,7 @@ const open = async (label, query) => {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(`[${label} pageerror]`, String(e.stack || e).slice(0, 800)));
   page.on('console', (m) => { if (m.type() === 'error') console.log(`[${label} error]`, m.text().slice(0, 400)); });
-  await page.goto(`${base}/?net=bc&nolock=1&lite=1&bots=0${extra}&${query}`);
+  await page.goto(`${base}/?${process.env.FA_NET === "peer" ? "" : "net=bc&"}nolock=1&lite=1&bots=0${extra}&${query}`);
   await page.waitForFunction('window.__game && window.__game.match && window.__game.match.me', null, { timeout: 120000 });
   return page;
 };
