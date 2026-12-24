@@ -150,6 +150,8 @@ export class Game {
       return;
     }
 
+    // development aid for slow headless browsers: ?lite=1 leaves the island undrawn
+    if (this.params.has('lite')) this.worldView.group.visible = false;
     this.wire();
     this.input.attach(this.canvas);
     window.addEventListener('resize', () => this.gr.resize());
@@ -161,8 +163,9 @@ export class Game {
     this.fx.setMusic('menu', 0.4);
 
     const auto = this.params.get('auto');
-    if (auto === 'solo' || auto === 'create' || auto === 'quick') void this.play(auto, this.settings.get('playerName') || 'Caller');
-    else if (auto === 'join' && code) void this.play('join', this.settings.get('playerName') || 'Caller', code);
+    const autoName = this.params.get('name') ?? (this.settings.get('playerName') || 'Caller');
+    if (auto === 'solo' || auto === 'create' || auto === 'quick') void this.play(auto, autoName);
+    else if (auto === 'join' && code) void this.play('join', autoName, code);
     (window as unknown as { __game: Game }).__game = this;
   }
 
