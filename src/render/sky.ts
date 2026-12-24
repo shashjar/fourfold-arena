@@ -36,12 +36,15 @@ export interface SkyUniforms {
   uHaze: { value: number };
 }
 
+// One triangle that covers the screen, drawn at the far plane. The view direction of each corner comes from
+// un-projecting it, so nothing is ever clipped: a box around the camera breaks when one of its corners lands
+// exactly on the camera plane (looking along a diagonal with a level view), and the sky then covers the world.
 const VERT = /* glsl */ `
 varying vec3 vDir;
 void main() {
-  vDir = position;
-  vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
-  gl_Position = p.xyww;
+  gl_Position = vec4(position.xy, 1.0, 1.0);
+  vec4 v = inverse(projectionMatrix) * vec4(position.xy, 1.0, 1.0);
+  vDir = transpose(mat3(viewMatrix)) * v.xyz;
 }
 `;
 
@@ -197,7 +200,7 @@ void main() {
 `;
 
 export class SkyDome {
-  readonly mesh: THREE.Mesh<THREE.BoxGeometry, THREE.ShaderMaterial>;
+  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   readonly uniforms: SkyUniforms;
 
   constructor() {
@@ -220,13 +223,15 @@ export class SkyDome {
       uniforms: { ...sharedUniforms, ...this.uniforms } as unknown as Record<string, THREE.IUniform>,
       vertexShader: VERT,
       fragmentShader: FRAG,
-      side: THREE.BackSide,
+      side: THREE.DoubleSide,
       depthWrite: false,
       depthTest: true,
       fog: false,
       toneMapped: false,
     });
-    this.mesh = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), material);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+    this.mesh = new THREE.Mesh(geometry, material);
     this.mesh.name = 'SkyDome';
     this.mesh.frustumCulled = false;
     this.mesh.matrixAutoUpdate = false;
