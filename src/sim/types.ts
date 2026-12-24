@@ -375,6 +375,19 @@ export type PoseId =
   | 'overhead' | 'slam' | 'stomp' | 'raise' | 'pull' | 'throwR' | 'lob' | 'point' | 'clap' | 'spin' | 'channel'
   | 'dash' | 'cast' | 'drink';
 
+/** Glyph shown on the ability bar. The UI draws one icon per name. */
+export type IconId =
+  | 'fist' | 'palm' | 'kick' | 'whip' | 'jet' | 'wave' | 'orb' | 'bolt' | 'beam' | 'lance' | 'cone' | 'slice' | 'dart'
+  | 'boulder' | 'slab' | 'pillar' | 'wall' | 'ring' | 'pit' | 'cloud' | 'flame' | 'spark' | 'snow' | 'shard' | 'sheet'
+  | 'heal' | 'tonic' | 'shield' | 'veil' | 'dash' | 'leap' | 'burrow' | 'blink' | 'glide' | 'fly' | 'pull' | 'buff'
+  | 'trap' | 'jar' | 'bell' | 'storm' | 'flood' | 'null' | 'counter' | 'target' | 'clap' | 'dome' | 'umbrella';
+export const ICON_IDS: readonly IconId[] = [
+  'fist', 'palm', 'kick', 'whip', 'jet', 'wave', 'orb', 'bolt', 'beam', 'lance', 'cone', 'slice', 'dart',
+  'boulder', 'slab', 'pillar', 'wall', 'ring', 'pit', 'cloud', 'flame', 'spark', 'snow', 'shard', 'sheet',
+  'heal', 'tonic', 'shield', 'veil', 'dash', 'leap', 'burrow', 'blink', 'glide', 'fly', 'pull', 'buff',
+  'trap', 'jar', 'bell', 'storm', 'flood', 'null', 'counter', 'target', 'clap', 'dome', 'umbrella',
+];
+
 /** Hints for bots: when and how to use an ability. */
 export interface AbilityAi {
   role: 'poke' | 'burst' | 'control' | 'gapclose' | 'escape' | 'heal' | 'zone' | 'wall' | 'buff';
@@ -406,6 +419,7 @@ export interface AbilityDef {
   /** One sentence for the kit screen. */
   text: string;
   slot: Slot;
+  icon: IconId;
   cooldown: number;
   /** Stored uses (default 1). */
   charges?: number;
@@ -437,6 +451,7 @@ export interface AbilityDef {
 export interface GuardDef {
   name: string;
   text: string;
+  icon: IconId;
   /** Fraction of damage removed from frontal hits (default TUNING.guardReduction). */
   reduction?: number;
   /** Movement multiplier while guarding (default 0.55). */
