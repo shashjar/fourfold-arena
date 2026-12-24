@@ -197,10 +197,19 @@ export class Game {
       if (!locked && this.match && ui.screen === null && !ui.wantsPointer && !document.hidden) ui.open('pause');
     });
 
+    // a stray Ctrl+W or back gesture in the middle of a fight should ask first
+    window.addEventListener('beforeunload', (e) => {
+      if (!this.session || this.noLock) return;
+      e.preventDefault();
+      e.returnValue = '';
+    });
+
     ui.on('play', ({ how, name, code }) => { void this.play(how, name, code); });
     ui.on('pickFighter', ({ id }) => {
+      if (!hasFighter(id)) return;
       this.settings.set('lastFighter', id);
       this.match?.pickFighter(id);
+      ui.setFighters(playableFighters(), id);
     });
     // closing any screen back to the game (Resume included) takes the pointer again
     ui.on('closeScreen', () => { if (this.match) this.input.requestLock(); });

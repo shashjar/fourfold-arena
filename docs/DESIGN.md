@@ -53,7 +53,7 @@ All coordinates live in `src/world/gen/layout.ts`.
 
 | Input | Slot | What it does |
 |---|---|---|
-| WASD, Space, Ctrl | — | Move, jump, crouch; crouch at speed slides |
+| WASD, Space, C | — | Move, jump, crouch; crouch at speed slides |
 | Left mouse, tap | `strike` | Light chain (2–4 beats) |
 | Left mouse, hold | `heavy` | Charged heavy; releases on button-up |
 | Right mouse, hold | `guard` | Guard: frontal, cuts damage, drains Breath |

@@ -26,7 +26,8 @@ export const DEFAULT_BINDINGS: Record<Action, string[]> = {
   left: ['KeyA', 'ArrowLeft'],
   right: ['KeyD', 'ArrowRight'],
   jump: ['Space'],
-  crouch: ['ControlLeft', 'KeyC'],
+  // not Ctrl: Ctrl+W closes the tab, and W is held most of the time
+  crouch: ['KeyC'],
   sprint: [],
   primary: ['Mouse0'],
   guard: ['Mouse2'],
