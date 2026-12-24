@@ -119,10 +119,34 @@ export interface SphereCollider extends ColliderBase {
   r: number;
 }
 
-/** Shapes the renderer knows how to build for structures. */
-export type PartShape = 'box' | 'cylinder' | 'cone' | 'sphere' | 'dome' | 'torus' | 'bell' | 'prism' | 'ring';
+/**
+ * Shapes the renderer knows how to build for structures (see world/render/structures.ts).
+ *
+ * Every shape is defined in a local frame whose origin is the centre of its BASE
+ * (bottom centre): it spans -sx/2..sx/2 in X, 0..sy in Y and -sz/2..sz/2 in Z.
+ *  - 'box'       axis-aligned block.
+ *  - 'cylinder'  upright; sx, sz = base diameters, `taper` scales the top (0 = cone, > 1 flares).
+ *  - 'cone'      cylinder with its apex at the top.
+ *  - 'sphere'    ellipsoid filling the box.
+ *  - 'dome'      hemisphere: base circle at y = 0, apex at y = sy (with an inner shell, so it can be seen from below).
+ *  - 'torus'     flat doughnut around the Y axis: sx, sz = outer diameters, sy = tube diameter.
+ *  - 'bell'      lathe profile with a flared lip: the open mouth (lip) is the base, the crown is at y = sy.
+ *  - 'prism'     triangular prism: triangle (-sx/2, 0), (sx/2, 0), (0, sy) extruded along Z.
+ *  - 'ring'      flat annulus around the Y axis, sy thick; `inner` is the hole radius as a fraction of the outer radius.
+ *  - 'arch'      half-ring standing in the XY plane: feet at x = ±sx/2, crown at y = sy, sz deep;
+ *                `inner` is the opening as a fraction of the outer size (0 = solid half-disc).
+ */
+export type PartShape = 'box' | 'cylinder' | 'cone' | 'sphere' | 'dome' | 'torus' | 'bell' | 'prism' | 'ring' | 'arch';
 
-/** One visual piece of a structure. Positions are world-space. */
+/**
+ * One visual piece of a structure. Positions are world-space.
+ *
+ * Convention: (x, y, z) is the centre of the part's BASE (its bottom centre), and the
+ * part is rotated about that point by yaw (about +Y), then pitch (about the yawed X
+ * axis), then roll (about the resulting Z axis) — i.e. the matrix Ry(yaw)·Rx(pitch)·Rz(roll),
+ * three.js Euler order 'YXZ'. Positive yaw turns the part counter-clockwise seen from
+ * above (local +Z swings toward +X); a pitch of +90° lays the part's +Y axis along its +Z.
+ */
 export interface StructurePart {
   shape: PartShape;
   x: number; y: number; z: number;
@@ -133,18 +157,28 @@ export interface StructurePart {
   pitch?: number;
   roll?: number;
   mat: StructureMaterial;
-  /** Radial segments for round shapes (default 12). Low values give facets. */
+  /** Radial segments for round shapes (default 12). Low values give facets. For 'arch': divisions of the half-circle (default 8). */
   segments?: number;
   /** For 'cylinder': top radius as a fraction of the bottom radius (default 1). */
   taper?: number;
+  /** For 'ring' and 'arch': inner radius as a fraction of the outer radius (default 0.7). */
+  inner?: number;
   /** Per-part colour tint variation seed. */
   seed?: number;
+  /** World height of the ground under this part, for fake ambient occlusion (default: the structure's y). */
+  ground?: number;
 }
 
+/**
+ * Structure materials. 'shadow' is the near-black of recessed door panels, window slits and
+ * flue mouths; 'tile' is the teal of murals (pair it with 'plaster' for cream); the 'glow*'
+ * materials are emissive accents (amber = fire, teal = water, white = air, ochre = earth);
+ * 'sandstone' is the unworked ochre rock of Drumhead's natural arches.
+ */
 export type StructureMaterial =
   | 'drystone' | 'drystoneDark' | 'bronze' | 'verdigris' | 'copper' | 'wood' | 'woodDark'
   | 'basalt' | 'obsidian' | 'limestone' | 'plaster' | 'clothRed' | 'clothBlue' | 'clothGold' | 'clothWhite'
-  | 'glowAmber' | 'glowTeal' | 'glowWhite' | 'tile';
+  | 'glowAmber' | 'glowTeal' | 'glowWhite' | 'tile' | 'glowOchre' | 'shadow' | 'sandstone';
 
 export interface Structure {
   id: string;

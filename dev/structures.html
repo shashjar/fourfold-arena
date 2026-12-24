@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fourfold Arena — structures gallery</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #9fd0e6; overflow: hidden; font: 13px/1.4 system-ui, sans-serif; }
+      canvas { display: block; width: 100%; height: 100%; }
+      #hud { position: fixed; left: 10px; top: 8px; color: #12202b; background: rgba(255, 255, 255, 0.72); padding: 6px 10px; border-radius: 6px; max-width: 46ch; white-space: pre-wrap; }
+      #hud a { color: #0b5a8a; margin-right: 6px; }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="hud"></div>
+    <script type="module" src="./structures.ts"></script>
+  </body>
+</html>
