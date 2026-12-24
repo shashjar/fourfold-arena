@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Isle of Quire: world map</title>
+    <style>
+      html, body { margin: 0; background: #10151c; color: #d8dee9; font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; }
+      #wrap { display: flex; gap: 12px; align-items: flex-start; }
+      canvas { display: block; width: 1024px; height: 1024px; image-rendering: pixelated; }
+      #side { padding: 10px 10px 10px 0; white-space: pre-wrap; width: 350px; }
+      a { color: #8fbcbb; }
+    </style>
+  </head>
+  <body>
+    <div id="wrap">
+      <canvas id="map" width="1024" height="1024"></canvas>
+      <div id="side">generating…</div>
+    </div>
+    <script type="module" src="./worldmap.ts"></script>
+  </body>
+</html>
