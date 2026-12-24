@@ -328,6 +328,9 @@ export class Match {
         if (Array.isArray(p) && p.length === 3) this.events.emit('ping', { from, kind: String(ev.k) as PingKind, pos: v3(num(p[0]), num(p[1]), num(p[2])) });
         break;
       }
+      case 'g.sig':
+        if (typeof ev.n === 'string') this.events.emit('signal', { from, name: ev.n, data: (ev.d ?? {}) as Record<string, unknown> });
+        break;
       case 'g.stats':
         if (this.isHost && ev.s && typeof ev.s === 'object') this.remoteStats.set(num(ev.f, -1), ev.s as Record<string, number>);
         break;
@@ -354,6 +357,14 @@ export class Match {
 
   ping(kind: PingKind, pos: Vec3): void {
     this.broadcast({ t: 'g.ping', k: kind, p: [Math.round(pos.x * 10) / 10, Math.round(pos.y * 10) / 10, Math.round(pos.z * 10) / 10] });
+  }
+
+  /**
+   * Tell every client (this one included) that something happened in the world: a bell was rung, a secret was
+   * found. Arrives as the `signal` event. Not for combat and not authoritative: anyone may send one.
+   */
+  signal(name: string, data: Record<string, unknown> = {}): void {
+    this.broadcast({ t: 'g.sig', n: name, d: data });
   }
 
   /** Change the fighter this player plays (takes effect at once; the kit state resets). */

@@ -90,6 +90,8 @@ export interface MatchEvents {
   env: EnvState;
   /** This client is now the host. */
   host: void;
+  /** A world happening sent with `Match.signal` (by any client, including this one). */
+  signal: { from: number; name: string; data: Record<string, unknown> };
 }
 
 /** `room.env`: the island's clock and weather, decided by the host. */
