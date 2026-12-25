@@ -29,6 +29,7 @@
 //   showall=1|projectiles|waves|zones|clouds|constructs|veils   galleries of the fallback looks on a bare stage
 //                   (1: a bolt, a zone and a construct per element; the others go into detail; freeze=0.9…3)
 //   hud=0           hide the overlay;  seed=1
+//   skins=a,b       load only these files of src/render/skins/fighters (default: all; none = fallback looks only)
 //
 // Opened by hand it is playable: click to lock the pointer, WASD, mouse buttons and the ability keys.
 // `window.__arena` exposes the sims, the hub and the CombatView.
@@ -55,9 +56,22 @@ import { CharacterController, CollisionWorld } from '../src/sim/physics';
 import { FluidKind, Surface, type Collider, type FluidSample, type IWorldQuery, type WorldData } from '../src/world/api';
 import '../tests/helpers/kit';
 
-// every fighter kit and fighter skin that exists registers itself on import
+import '../src/game/match/modes/creatures';
+
+// every fighter kit registers itself on import
 import.meta.glob('../src/sim/fighters/*.ts', { eager: true });
-import.meta.glob('../src/render/skins/fighters/*.ts', { eager: true });
+// Fighter skins too. `skins=teo,honoria` loads only those files (so that someone else's half-written skin cannot
+// stop the page from loading); `skins=none` loads none, which shows the fallback looks.
+{
+  const want = new URLSearchParams(location.search).get('skins');
+  const files = import.meta.glob('../src/render/skins/fighters/*.ts');
+  const names = want === null ? null : want.split(',').map((x) => x.trim()).filter(Boolean);
+  for (const path of Object.keys(files)) {
+    const name = path.slice(path.lastIndexOf('/') + 1, -3);
+    if (names && !names.includes(name)) continue;
+    await files[path]();
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Parameters
