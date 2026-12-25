@@ -14,7 +14,7 @@
 //   gauntlets. Each lands with a brick-on-brick "clack" and a puff of grit; the hook is the louder, lower one.
 // - Lintel (heavy, `ottoline.lintel`): while held the leg is up and a chalk rectangle sketches itself round
 //   her raised hand, brighter with charge. On the stomp a door-lintel slab appears eight metres above the
-//   marked spot and falls for 0.7 s over a darkening square shadow (zone `ottoline.lintel`, drawn as shadow
+//   marked spot and falls for 0.55 s over a darkening square shadow (zone `ottoline.lintel`, drawn as shadow
 //   plus falling slab). It lands flat with a floor-shaking slam and breaks into blocks that fade
 //   (`ottoline.lintelLand`); at full charge the blocks stay a second as a collar pinning the feet.
 // - Hod Toss (signature, `ottoline.hodToss`): stomp, and a head-sized boulder pops out of the ground to her
@@ -42,11 +42,11 @@
 //   leans into them.
 //
 // Projectile archetypes
-// - `ottoline.hodToss`: tumbling boulder, 0.45 m radius, 22 m/s on a steep arc; bursts in a 1.8 m rubble puff.
+// - `ottoline.hodToss`: tumbling boulder, 0.45 m radius, 28 m/s on a steep arc; bursts in a 2.3 m rubble puff.
 // - `ottoline.mortarGrip`: ground wave of mortar, 0.7 m radius, 16 m/s, 10 m. Its `charge` rises with the
 //   distance travelled on the owner's client only (it sets how far the catch drags): ignore it for looks.
 // Zone archetypes
-// - `ottoline.lintel`: the falling slab and its shadow; radius 2.4 m, lasts exactly the 0.7 s fall. `charge`
+// - `ottoline.lintel`: the falling slab and its shadow; radius 2.4 m, lasts exactly the 0.55 s fall. `charge`
 //   0–1 = how long it was held (a thicker slab; 1 = the pinning collar). Does nothing until it lands.
 // - `ottoline.keystoneGround`: the floor of the ring (radius a little inside the pillars), 7 s.
 // Construct archetypes
@@ -91,21 +91,23 @@ import {
 // Numbers
 // ---------------------------------------------------------------------------
 
-const FIST_REACH = 3;
+const FIST_REACH = 3.3;
 const FIST_ARC = 0.6;
+/** Bedrock: the share of every hit that gets through to her. */
+const BEDROCK_TOUGH = 0.85;
 
 /** Lintel: how far away the slab can be dropped, its radius and the seconds it takes to fall. */
 export const LINTEL_REACH = 12;
 export const LINTEL_RADIUS = 2.4;
-export const LINTEL_FALL = 0.7;
+export const LINTEL_FALL = 0.55;
 const LINTEL_DAMAGE: Range2 = [35, 70];
 const LINTEL_KNOCK: Range2 = [8, 11];
 const LINTEL_ROOT = 1;
 /** Held this far it counts as fully charged (pins instead of shoving). */
 const FULL_CHARGE = 0.999;
 
-const HOD_SPEED = 22;
-const HOD_GRAVITY = 20;
+const HOD_SPEED = 28;
+const HOD_GRAVITY = 22;
 const HOD_RADIUS = 0.45;
 /** The lob is solved to come down on the crosshair out to this far. */
 export const HOD_REACH = 18;
@@ -221,7 +223,7 @@ const brickFists = chain(
   {
     id: 'ottoline.brickFists', name: 'Brick Fists', icon: 'fist',
     text: 'Click for a jab and then a harder hook in stone gauntlets, reaching three metres.',
-    ai: { role: 'poke', range: [0, 2.8] },
+    ai: { role: 'poke', range: [0, 3.1] },
   },
   step(0.18, 0.32, 'jabL', (sim, f) => { strikeTarget(sim, f, FIST_REACH, FIST_ARC, FIST_JAB); }),
   step(0.2, 0.3, 'hook', (sim, f) => { strikeTarget(sim, f, FIST_REACH, FIST_ARC, FIST_HOOK); }),
@@ -275,8 +277,8 @@ const lintel = charged(
 defineProjectile({
   arch: 'ottoline.hodToss', element: 'earth', speed: HOD_SPEED, gravity: HOD_GRAVITY, radius: HOD_RADIUS, life: 3,
   // the shove is along its flight, which comes in flat up close and steep from afar: no lift, so both carry about 3 m
-  hit: hitSpec(28, 'impact', 'earth', { knock: 12, weight: 'heavy', constructMul: 1.5 }),
-  explode: { radius: 1.8, falloff: 0.5 },
+  hit: hitSpec(34, 'impact', 'earth', { knock: 12, weight: 'heavy', constructMul: 1.5 }),
+  explode: { radius: 2.3, falloff: 0.5 },
 });
 
 /**
@@ -296,8 +298,8 @@ function lobDir(from: Vec3, to: Vec3, speed: number, gravity: number, aim: Vec3,
 }
 
 const hodToss: AbilityDef = {
-  id: 'ottoline.hodToss', name: 'Hod Toss', slot: 'signature', icon: 'boulder', cooldown: 4, moveMul: 0.5,
-  text: 'Stomps a boulder out of the ground and lobs it onto the crosshair, up to 18 metres away, for 28 damage and a three-metre knockback.',
+  id: 'ottoline.hodToss', name: 'Hod Toss', slot: 'signature', icon: 'boulder', cooldown: 3, moveMul: 0.5,
+  text: 'Stomps a boulder out of the ground and lobs it onto the crosshair, up to 18 metres away, for 34 damage and a three-metre knockback.',
   steps: [
     step(0.28, 0.04, 'stomp', (sim, f) => {
       stomp(sim, f, 0.4);
@@ -315,7 +317,7 @@ const hodToss: AbilityDef = {
       sim.spawnProjectile(f, 'ottoline.hodToss', { origin, dir });
     }),
   ],
-  ai: { role: 'poke', range: [4, HOD_REACH], lead: 20 },
+  ai: { role: 'poke', range: [4, HOD_REACH], lead: HOD_SPEED },
 };
 
 // ---------------------------------------------------------------------------
@@ -412,7 +414,7 @@ defineProjectile({
 });
 
 const mortarGrip: AbilityDef = {
-  id: 'ottoline.mortarGrip', name: 'Mortar Grip', slot: 'tech2', icon: 'pull', cooldown: 11, moveMul: 0,
+  id: 'ottoline.mortarGrip', name: 'Mortar Grip', slot: 'tech2', icon: 'pull', cooldown: 8, moveMul: 0,
   text: 'Sends a wave of mortar 10 metres along the ground that cannot be guarded: it deals 20, Roots for 1.5 seconds and drags its catch up to four metres toward her.',
   start: (sim, f) => {
     const m = marksOf(f);
@@ -514,7 +516,7 @@ function shoulderTick(sim: ISim, f: Fighter, _dt: number, t: number): void {
 }
 
 const shoulderThrough: AbilityDef = {
-  id: 'ottoline.shoulderThrough', name: 'Shoulder Through', slot: 'mobility', icon: 'dash', cooldown: 10,
+  id: 'ottoline.shoulderThrough', name: 'Shoulder Through', slot: 'mobility', icon: 'dash', cooldown: 8,
   text: 'Charges eight metres the way she looks, barging enemies aside for 30 and smashing any construct in the way; she stops short of long drops.',
   canUse: (sim, f) => !sim.hasStatus(f, Status.Rooted),
   steps: [step(0.15, 0.25, 'dash', (sim, f) => {
@@ -617,8 +619,9 @@ const gardenWall: GuardDef = {
 
 const bedrock: PassiveDef = {
   name: 'Bedrock',
-  text: 'Cannot be knocked back, pulled or Launched.',
+  text: 'Cannot be knocked back, pulled or Launched, and takes 15% less damage from every hit.',
   incoming: (_sim, _f, _attacker, spec) => {
+    spec.damage *= BEDROCK_TOUGH;
     spec.knock = 0;
     spec.knockUp = 0;
     spec.launch = false;
@@ -650,7 +653,7 @@ export const OTTOLINE = defineFighter({
   colors: [0xb5651d, 0x7a7f85, 0xf0e2c0],
   maxHp: 250,
   scale: 1.08,
-  move: { walkSpeed: 4.8, sprintSpeed: 6.6, airMaxSpeed: 5.4 },
+  move: { walkSpeed: 5.1, sprintSpeed: 7, airMaxSpeed: 5.6 },
   abilities: {
     strike: brickFists,
     heavy: lintel,

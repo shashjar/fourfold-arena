@@ -113,10 +113,10 @@ describe('Ottoline: definitions', () => {
     expect(abilities.ultimate.steps[0].pose).toBe('stomp');
     expect(abilities.ultimate.steps[0].windup).toBeGreaterThanOrEqual(0.5);
     // cooldowns from the roster
-    expect(abilities.signature.cooldown).toBe(4);
+    expect(abilities.signature.cooldown).toBe(3);
     expect(abilities.tech1.cooldown).toBe(8);
-    expect(abilities.tech2.cooldown).toBe(11);
-    expect(abilities.mobility.cooldown).toBe(10);
+    expect(abilities.tech2.cooldown).toBe(8);
+    expect(abilities.mobility.cooldown).toBe(8);
     // earth constructs need her on the ground
     expect(abilities.tech1.needsGround).toBe(true);
     expect(abilities.ultimate.needsGround).toBe(true);
@@ -237,18 +237,18 @@ describe('Ottoline: Lintel (heavy)', () => {
 });
 
 describe('Ottoline: Hod Toss (signature)', () => {
-  it('lobs a boulder for 28 that knocks its target about three metres back, on a 4 s cooldown', () => {
+  it('lobs a boulder for 34 that knocks its target about three metres back, on a 3 s cooldown', () => {
     const { r, a, b } = duel(12);
     r.tap(a, 'signature');
     r.run(0.35);
     expect(r.seen.cue.some((c) => c.name === 'ottoline.hodLift')).toBe(true);
     expect(a.slots.signature.charges).toBe(0);
-    expect(a.slots.signature.readyAt - r.sim.time).toBeGreaterThan(3.5);
-    expect(a.slots.signature.readyAt - r.sim.time).toBeLessThanOrEqual(4);
+    expect(a.slots.signature.readyAt - r.sim.time).toBeGreaterThan(2.5);
+    expect(a.slots.signature.readyAt - r.sim.time).toBeLessThanOrEqual(3);
     until(r, 2, () => hitsOn(r, b).length > 0);
     const hits = hitsOn(r, b);
     expect(hits).toHaveLength(1);
-    expect(hits[0].damage).toBe(28);
+    expect(hits[0].damage).toBe(34);
     expect(hits[0].ability).toBe('ottoline.hodToss');
     r.run(1.5);
     const pushed = -12 - b.body.pos.z;
@@ -278,7 +278,7 @@ describe('Ottoline: Hod Toss (signature)', () => {
     const splash = hitsOn(r, b);
     expect(splash).toHaveLength(1);
     expect(splash[0].damage).toBeGreaterThan(13);
-    expect(splash[0].damage).toBeLessThan(28);
+    expect(splash[0].damage).toBeLessThan(34);
   });
 });
 
@@ -378,8 +378,8 @@ describe('Ottoline: Mortar Grip (tech2)', () => {
     const dragged = b.body.pos.z - -9;
     expect(dragged).toBeGreaterThan(3.2);
     expect(dragged).toBeLessThan(4.8);
-    expect(a.slots.tech2.readyAt - r.sim.time).toBeGreaterThan(7);
-    expect(a.slots.tech2.readyAt - r.sim.time).toBeLessThanOrEqual(11);
+    expect(a.slots.tech2.readyAt - r.sim.time).toBeGreaterThan(4.5);
+    expect(a.slots.tech2.readyAt - r.sim.time).toBeLessThanOrEqual(8);
   });
 
   it('cannot be guarded, does not reach past ten metres and does not haul a close catch through her', () => {
@@ -411,7 +411,7 @@ describe('Ottoline: Mortar Grip (tech2)', () => {
 });
 
 describe('Ottoline: Shoulder Through (mobility)', () => {
-  it('charges eight metres, barging an enemy for 30 along the charge, on a 10 s cooldown', () => {
+  it('charges eight metres, barging an enemy for 30 along the charge, on an 8 s cooldown', () => {
     const free = makeRig();
     const o = free.add('ottoline', { pos: v3(0, 0, 0) });
     free.tap(o, 'mobility');
@@ -423,11 +423,11 @@ describe('Ottoline: Shoulder Through (mobility)', () => {
     expect(covered).toBeLessThan(SHOULDER_DISTANCE + 1);
     expect(Math.abs(o.body.pos.x)).toBeLessThan(0.05);
     expect(o.action).toBeNull();
-    // an anchor's mobility: about 0.8 m per second of cooldown
+    // an anchor's mobility: about a metre per second of cooldown
     const perSecond = covered / OTTOLINE.abilities.mobility.cooldown;
-    expect(perSecond).toBeGreaterThan(0.7);
-    expect(perSecond).toBeLessThan(0.95);
-    expect(o.slots.mobility.readyAt - free.sim.time).toBeGreaterThan(8);
+    expect(perSecond).toBeGreaterThan(0.8);
+    expect(perSecond).toBeLessThan(1.1);
+    expect(o.slots.mobility.readyAt - free.sim.time).toBeGreaterThan(6);
 
     const { r, a, b } = duel(5);
     r.tap(a, 'mobility');
@@ -510,13 +510,13 @@ describe('Ottoline: Garden Wall (guard) and Bedrock (passive)', () => {
     expect(a.guarding).toBe(true);
     r.sim.hit(b, a, hitSpec(40, 'impact', 'neutral'));
     const front = hitsOn(r, a)[0];
-    expect(front.damage).toBeCloseTo(4, 5);
+    expect(front.damage).toBeCloseTo(3.4, 5); // nine tenths stopped by the wall, then Bedrock's 15%
     expect(front.flags & HitFlag.Blocked).toBe(HitFlag.Blocked);
-    expect(front.blocked).toBeCloseTo(36, 5);
+    expect(front.blocked).toBeCloseTo(30.6, 5);
     r.place(b, 0, 3); // behind her
     r.sim.hit(b, a, hitSpec(40, 'impact', 'neutral'));
     const back = hitsOn(r, a)[1];
-    expect(back.damage).toBe(40);
+    expect(back.damage).toBe(34); // nothing stopped by the wall: only Bedrock's 15%
     expect(back.flags & HitFlag.Blocked).toBe(0);
 
     const speedOf = (guard: boolean): number => {
@@ -553,7 +553,7 @@ describe('Ottoline: Garden Wall (guard) and Bedrock (passive)', () => {
     expect(moved).toBeLessThan(0.01);
     expect(launched).toBe(false);
     expect(a.body.grounded).toBe(true);
-    expect(a.hp).toBe(a.maxHp - 30);
+    expect(a.hp).toBe(a.maxHp - 30 * 0.85); // Bedrock takes 15% off
     r.sim.hit(b, a, hitSpec(5, 'none', 'neutral', { statuses: [[Status.Rooted, 1]] }));
     expect(r.sim.hasStatus(a, Status.Rooted)).toBe(true);
   });
@@ -614,7 +614,7 @@ describe('Ottoline: Keystone Ring (ultimate)', () => {
     expect(r.sim.hasStatus(a, Status.Fortified)).toBe(true);
     expect(r.sim.hasStatus(b, Status.Fortified)).toBe(false); // her ground, not theirs
     r.sim.hit(b, a, hitSpec(100, 'none', 'neutral'));
-    expect(hitsOn(r, a)[0].damage).toBeCloseTo(70, 5);
+    expect(hitsOn(r, a)[0].damage).toBeCloseTo(59.5, 5); // 30% off inside the ring, then Bedrock's 15%
 
     // the enemy walks at the ring for three seconds and stays inside
     face(b, Math.PI, 0); // looking down +Z: away from the middle is behind it
@@ -629,7 +629,7 @@ describe('Ottoline: Keystone Ring (ultimate)', () => {
     r.run(0.5);
     expect(r.sim.hasStatus(a, Status.Fortified)).toBe(false);
     r.sim.hit(b, a, hitSpec(100, 'none', 'neutral'));
-    expect(hitsOn(r, a)[1].damage).toBe(100);
+    expect(hitsOn(r, a)[1].damage).toBe(85); // only Bedrock's 15% once she has left the ring
   });
 
   it('never one-shots: a full-health fighter standing where a pillar rises survives quake and pillar together', () => {
