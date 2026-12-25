@@ -18,6 +18,7 @@ import { QUALITY } from '../../render/renderer';
 import { RENDER_ORDER } from '../../render/shared';
 import { FLUID_LAKE, FLUID_SEA, FluidKind, Region, Surface, type WorldData } from '../api';
 import { BODY_MAX, GLSL_WORLD_TEXTURES, type WorldTextures } from './heightmap';
+import { GLSL_WORLD_SHADOW } from './lighting';
 
 // ---------------------------------------------------------------------------
 // Styles: how each kind of water is painted.
@@ -48,6 +49,9 @@ const STYLES: readonly WaterStyle[] = [
   { shallow: 0x7cc4bd, deep: 0x1c4c68, density: 0.6, wave: 0.02, foam: 0.25, glow: 0 },
 ];
 const STYLE_MAX = 8;
+/** How quickly the view closes in under water, per metre, by style. The sea is clear, the Fen is soup. */
+const MURK: readonly number[] = [0.04, 0.06, 0.075, 0.07, 0.13, 0.2, 0.075];
+const _deep = new THREE.Color();
 
 // ---------------------------------------------------------------------------
 // Shader
@@ -120,6 +124,7 @@ void main() {
 const FRAG = /* glsl */ `
 ${GLSL_STYLIZED}
 ${GLSL_SUN_SHADOW_PARS_FRAGMENT}
+${GLSL_WORLD_SHADOW}
 ${GLSL_WORLD_TEXTURES}
 ${GLSL_WAVES}
 uniform float uInvSize;
@@ -198,7 +203,7 @@ void main() {
   vec3 body = mix(vShallow, vDeep, tDepth);
   float alpha = mix(0.3, 0.97, 1.0 - exp(-max(depth, 0.0) * vStyle.x * 2.4));
   // Shadows lie lightly on water: most of what you see is the sky and the depths.
-  float shadow = mix(1.0, sunShadow(wp), 0.55);
+  float shadow = mix(1.0, worldSunShadow(wp, 2.0), 0.42);
   // Water is lit from within by scattered light, not like a painted floor: keep it well under the sun's full strength.
   vec3 col = stylizedLightRim(body, normalize(vec3(N.x * 0.5, 1.0, N.z * 0.5)), V, wp, shadow, 0.0) * mix(0.85, 0.55, tDepth);
   col += body * vStyle.w * (0.35 + 0.65 * uDayFactor);
@@ -222,11 +227,22 @@ void main() {
     col += uSunColor * (glint * shadow * cloudShadow(wp) * (0.35 + 0.65 * calm));
     alpha = max(alpha, clamp(glint, 0.0, 1.0));
   } else {
-    // Seen from beneath: a bright window straight up, the body's own colour to the sides.
-    float window = smoothstep(0.45, 0.8, -V.y);
-    vec3 above = skyGradient(normalize(vec3(-V.x, 0.35 - V.y, -V.z)));
-    col = mix(mix(vShallow, vDeep, 0.7) * (uAmbient * 1.5 + uSunColor * 0.4), above * 0.9 + body * 0.1, window);
-    alpha = 0.9;
+    // Seen from beneath. Looking steeply up, the world above shows through a round window,
+    // bright and bent by the ripples; outside it the surface is a mirror of the depths.
+    float bend = (rip.r - 0.5) * 0.16 + (fine.g - 0.5) * 0.06 + N.x * 0.25;
+    float window = smoothstep(0.6, 0.76, -V.y + bend);
+    vec3 above = uAmbient * 1.4 + uSunColor * 0.5;
+    vec3 tint = mix(vShallow, vDeep, 0.35);
+    vec3 mirror = mix(vShallow, vDeep, 0.8) * (uAmbient * 1.2 + uSunColor * 0.2) * (0.75 + 0.5 * rip.g);
+    // Ripples gather the light into a moving net of bright seams, and the sun is a dazzle through them.
+    float cA = texture2D(uNoise, wp.xz * 0.09 + uTime * vec2(0.021, 0.013)).a;
+    float cB = texture2D(uNoise, wp.xz * 0.12 - uTime * vec2(0.016, 0.024) + 0.37).a;
+    float seam = 1.0 - smoothstep(0.0, 0.2, abs(cA - cB));
+    seam *= seam * 0.6;
+    float sunward = max(dot(normalize(vec3(-V.x * 1.33, -V.y, -V.z * 1.33)), uSunDir), 0.0);
+    vec3 lit = tint * above * (0.8 + 0.9 * clamp(seam, 0.0, 1.0)) + uSunColor * (pow(sunward, 24.0) * 1.6 * shadow);
+    col = mix(mirror, lit, window);
+    alpha = mix(0.985, 0.78, window);
   }
 
   // ---- foam ----
@@ -495,9 +511,11 @@ export class Water {
   private readonly seaMaterial: THREE.ShaderMaterial;
   private readonly inlandMaterial: THREE.ShaderMaterial;
   private readonly camPos = new THREE.Vector3();
+  private readonly styles: Uint8Array;
 
   constructor(world: WorldData, tex: WorldTextures, bodyOffsets: { value: Float32Array }, quality: Quality) {
     this.group.name = 'Water';
+    this.styles = chooseStyles(world, tex.homeRegion);
     const shallow: THREE.Color[] = [], deep: THREE.Color[] = [], style: THREE.Vector4[] = [];
     for (let i = 0; i < STYLE_MAX; i++) {
       const s = STYLES[Math.min(i, STYLES.length - 1)];
@@ -548,7 +566,7 @@ export class Water {
     this.group.add(this.sea);
 
     const bodies = world.fluidBodies;
-    const geometry = buildFluidGeometry(world, chooseStyles(world, tex.homeRegion), (id) => id !== FLUID_SEA && bodies[id - 1].kind !== FluidKind.Lava);
+    const geometry = buildFluidGeometry(world, this.styles, (id) => id !== FLUID_SEA && bodies[id - 1].kind !== FluidKind.Lava);
     if (geometry) {
       this.inland = new THREE.Mesh(geometry, this.inlandMaterial);
       this.inland.name = 'InlandWater';
@@ -567,6 +585,16 @@ export class Water {
       if (waves && !had) { m.defines.WAVES = ''; m.needsUpdate = true; }
       if (!waves && had) { delete m.defines.WAVES; m.needsUpdate = true; }
     }
+  }
+
+  /**
+   * What it is like inside a body of water: its colour (linear, unlit) into `out`, and
+   * how fast things fade into it, per metre. Used for the view from below the surface.
+   */
+  murk(bodyId: number, out: THREE.Color): number {
+    const style = bodyId >= 0 && bodyId < this.styles.length ? this.styles[bodyId] : STYLE_POND;
+    out.setHex(STYLES[style].shallow).lerp(_deep.setHex(STYLES[style].deep), 0.55);
+    return MURK[style] ?? 0.08;
   }
 
   update(camera: THREE.Camera): void {

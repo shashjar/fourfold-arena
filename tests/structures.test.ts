@@ -180,7 +180,8 @@ function checkPois(data: WorldData): void {
   const seeds = pois(data, 'chimeSeed');
   expect(seeds.length).toBeGreaterThanOrEqual(36);
   expect(seeds.length).toBeLessThanOrEqual(46);
-  expect(data.props.filter((p) => p.kind === 'bellSmall').length).toBe(seeds.length);
+  // The game draws each seed's bell itself and takes it away once collected, so the world places none.
+  expect(data.props.filter((p) => p.kind === 'bellSmall').length).toBe(0);
   for (const p of seeds) expect(typeof p.data?.note).toBe('number');
 }
 

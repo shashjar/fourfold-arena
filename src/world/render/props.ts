@@ -20,7 +20,8 @@ import { QUALITY } from '../../render/renderer';
 import { Region, type IWorldQuery, type PropKind, type WorldData } from '../api';
 import { PROP_BASE } from '../gen/props';
 import { sampleGrid, type WorldTextures } from './heightmap';
-import { PROP_VARIANTS, buildPropModel } from './propgeo';
+import { buildPropModel } from './propgeo';
+import { propLook } from './looks';
 
 type TintMode = 'leaf' | 'pale' | 'rock' | 'plain' | 'flower';
 interface Spec {
@@ -80,7 +81,7 @@ const LEAF_TINT: Record<number, readonly [number, number, number]> = {
 
 const PROP_VERTEX_PARS = /* glsl */ `
 attribute vec3 aGround;
-attribute float aEmber;
+attribute vec4 aEmber;
 attribute float aMask;
 uniform vec4 uPropFade;
 varying vec3 vPropEmber;
@@ -95,8 +96,11 @@ const PROP_VERTEX_FADE = /* glsl */ `
   float propDist = distance(propOrigin, uCamPos);
   // Shrink into the ground just before the prop is dropped from the band.
   transformed *= 1.0 - smoothstep(uPropFade.x, uPropFade.y, propDist);
-  // Light from nearby lava, strongest at the foot.
-  vPropEmber = vec3(1.0, 0.36, 0.07) * (aEmber * (0.3 + 0.7 * clamp(1.0 - position.y * uPropFade.z, 0.0, 1.0)));
+  // Light from nearby lava, strongest at the foot; and at night the lamps' own light (see heightmap.ts).
+  float propFoot = clamp(1.0 - position.y * uPropFade.z, 0.0, 1.0);
+  float propNight = 1.0 - uDayFactor;
+  vPropEmber = vec3(1.0, 0.36, 0.07) * (aEmber.a * (0.3 + 0.7 * propFoot))
+    + aEmber.rgb * (1.3 * propNight * (0.35 + 0.65 * propNight) * (0.6 + 0.4 * propFoot));
 }
 #include <project_vertex>
 `;
@@ -117,7 +121,7 @@ function propOnBeforeCompile(this: THREE.Material, shader: THREE.WebGLProgramPar
     .replace('#include <color_pars_fragment>', '#include <color_pars_fragment>\nvarying vec3 vPropEmber;')
     .replace('#include <emissivemap_fragment>', PROP_FRAGMENT_EMBER);
 }
-const propCacheKey = (): string => 'stylized-v1-prop';
+const propCacheKey = (): string => 'stylized-v1-prop3';
 
 function propMaterial(name: string, spec: Spec, height: number, glow: boolean): THREE.MeshLambertMaterial {
   const material = stylizedMaterial({
@@ -156,7 +160,7 @@ class Band {
     for (const key of Object.keys(source.attributes)) geometry.setAttribute(key, source.attributes[key]);
     geometry.boundingSphere = source.boundingSphere;
     this.groundAttr = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
-    this.emberAttr = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
+    this.emberAttr = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
     this.groundAttr.setUsage(THREE.DynamicDrawUsage);
     this.emberAttr.setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('aGround', this.groundAttr);
@@ -235,8 +239,7 @@ export class Props {
     for (let i = 0; i < world.props.length; i++) {
       const p = world.props[i];
       if (!(p.kind in SPEC)) continue;
-      const variants = PROP_VARIANTS[p.kind];
-      const variant = Math.min(variants - 1, Math.floor(((p.tint * 7.3 + p.yaw * 1.7 + i * 0.618) % 1) * variants));
+      const variant = propLook(world, tex.homeRegion, p, i);
       const key = `${p.kind}:${variant}`;
       const list = lists.get(key);
       if (list) list.push(i);
@@ -259,7 +262,7 @@ export class Props {
       const n = list.length;
       const g: Group = {
         kind, spec, tree: TREE_KINDS.has(kind), count: n,
-        matrix: new Float32Array(n * 16), color: new Float32Array(n * 3), ground: new Float32Array(n * 3), ember: new Float32Array(n),
+        matrix: new Float32Array(n * 16), color: new Float32Array(n * 3), ground: new Float32Array(n * 3), ember: new Float32Array(n * 4),
         near: new Band(model.geometry, this.material(kind, false), n, `${key} near`),
         mid: spec.cast > 0 ? new Band(model.geometry, this.material(kind, false), n, `${key} mid`) : null,
         far: model.far ? new Band(model.far, this.material(kind, false), n, `${key} far`) : null,
@@ -285,7 +288,12 @@ export class Props {
         const gg = sampleGrid(tex.albedoLinear, 3, 1, grid, p.x, p.z);
         const gb = sampleGrid(tex.albedoLinear, 3, 2, grid, p.x, p.z);
         g.ground[k * 3] = gr; g.ground[k * 3 + 1] = gg; g.ground[k * 3 + 2] = gb;
-        g.ember[k] = sampleGrid(tex.lavaGlow, 1, 0, grid, p.x, p.z);
+        // Lamp light (rgb) and lava light (a) where the prop stands. A prop that glows is not lit by its own pool.
+        const lit = spec.glow ? 0 : 1;
+        g.ember[k * 4] = lit * sampleGrid(tex.lampLinear, 3, 0, grid, p.x, p.z);
+        g.ember[k * 4 + 1] = lit * sampleGrid(tex.lampLinear, 3, 1, grid, p.x, p.z);
+        g.ember[k * 4 + 2] = lit * sampleGrid(tex.lampLinear, 3, 2, grid, p.x, p.z);
+        g.ember[k * 4 + 3] = sampleGrid(tex.lavaGlow, 1, 0, grid, p.x, p.z);
         let r = 1, gcol = 1, b = 1;
         const v = 0.9 + 0.2 * p.tint;
         if (spec.tint === 'leaf' || spec.tint === 'pale') {
@@ -417,7 +425,8 @@ export class Props {
     const s3 = i * 3, t3 = k * 3;
     band.color[t3] = g.color[s3]; band.color[t3 + 1] = g.color[s3 + 1]; band.color[t3 + 2] = g.color[s3 + 2];
     band.ground[t3] = g.ground[s3]; band.ground[t3 + 1] = g.ground[s3 + 1]; band.ground[t3 + 2] = g.ground[s3 + 2];
-    band.ember[k] = g.ember[i];
+    const s4 = i * 4, t4 = k * 4;
+    band.ember[t4] = g.ember[s4]; band.ember[t4 + 1] = g.ember[s4 + 1]; band.ember[t4 + 2] = g.ember[s4 + 2]; band.ember[t4 + 3] = g.ember[s4 + 3];
   }
 
   dispose(): void {

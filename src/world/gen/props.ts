@@ -4,7 +4,7 @@
 
 import { hash2i, hash32, noise2 } from '../../core/math';
 import { FLUID_SEA, FluidKind, Region, Surface, type Collider, type FluidBody, type Prop, type PropKind } from '../api';
-import { BELLOWS, DRUMHEAD, FEN, HUB, HUSH_GROVE, KILN, REEDCROWN } from './layout';
+import { BELLOWS, DRUMHEAD, FEN, HUB, HUSH_GROVE, KILN, REEDCROWN, TINES } from './layout';
 import {
   F_NOPROP, F_PAD, F_WET, HALF, LAYOUT_SEED, Polyline, RES, bearingOf, h01, h01b, ringAt, sampleField, si,
   type GenCtx,
@@ -423,4 +423,168 @@ export function scatterProps(ctx: GenCtx, bodies: FluidBody[], masks: SurfaceMas
     put('mushroom', x, z, site.y, 0.6 + 0.9 * h01(hash32(h + 3)), 1, h);
   });
 
+  // =====================================================================================
+  // Dressing: low ground cover, in clusters, purely for the eye. Nothing here has a
+  // collider and nothing stands taller than a knee, so it never blocks a fight or hides
+  // a fighter. Appended after everything else, so the props above keep their places in
+  // the list (the renderer picks a prop's variant partly from its index).
+  //
+  // What a prop looks like follows from where it stands (src/world/render/looks.ts): a small
+  // bush on dry ground is a tussock, a bush on basalt a charred bramble, a rock on a beach a
+  // spill of pebbles, a flower patch takes its region's colours.
+  // =====================================================================================
+
+  /** Visit `n` points scattered around a centre, denser towards the middle. */
+  const cluster = (x: number, z: number, h: number, n: number, radius: number, fn: (x: number, z: number, h: number) => void): void => {
+    for (let k = 0; k < n; k++) {
+      const hk = hash32(h + 0x9e3779b1 * (k + 1));
+      const a = h01(hk) * Math.PI * 2, d = radius * (0.15 + 0.85 * h01b(hk));
+      fn(x + Math.cos(a) * d, z + Math.sin(a) * d, hash32(hk + 29));
+    }
+  };
+  const tussock = (x: number, z: number, h: number): void => {
+    put('bush', x, z, site.y - 0.03, 0.3 + 0.2 * h01b(h), 0.75 + 0.35 * h01(hash32(h + 9)), h);
+  };
+  const stones = (x: number, z: number, h: number, lo: number, hi: number): void => {
+    put('rock', x, z, site.y - 0.07, lo + (hi - lo) * h01b(h), 0.7 + 0.5 * h01(hash32(h + 9)), h);
+  };
+  const flowers = (x: number, z: number, h: number): void => {
+    put('flowerPatch', x, z, site.y, 0.65 + 0.6 * h01b(h), 1, h);
+  };
+
+  // ---- Drumhead: tussocks, sage and rubble on the clay of the mesa tops and the canyon floors ----
+  grid(31, 12.5, -W, -W, W, W, (x, z, h) => {
+    if (!look(x, z) || site.region !== Region.Drumhead || !open(0) || site.slope > 0.3) return;
+    if (site.surface !== Surface.Dirt && site.surface !== Surface.Rock && site.surface !== Surface.Sand && site.surface !== Surface.Stone) return;
+    const patch = 0.5 + 0.5 * noise2(x / 34, z / 34, seed + 71);
+    // The mesa tops are the barest ground on the island: they get the most.
+    const top = site.y > CANYON_FLOOR + 16;
+    if (h01(h) > (top ? 0.5 + 0.45 * patch : 0.16 + 0.62 * patch)) return;
+    cluster(x, z, h, (top ? 5 : 3) + Math.floor(5 * h01b(h)), top ? 5 : 4.4, (cx, cz, hk) => {
+      if (!look(cx, cz) || !open(0) || site.slope > 0.35 || site.clear < 0.8) return;
+      if (site.surface === Surface.Grass || site.surface === Surface.Moss) return;
+      const pick = h01(hk);
+      if (pick < 0.56) tussock(cx, cz, hk);
+      else if (pick < 0.84) stones(cx, cz, hk, 0.35, 0.95);
+      else if (pick < 0.92) put('bush', cx, cz, site.y - 0.04, 0.64 + 0.18 * h01b(hk), 0.7, hk);
+      else flowers(cx, cz, hk);
+    });
+  });
+
+  // ---- Kiln: cinder scree, charred brambles, sulphur bloom and ember pots on the basalt ----
+  {
+    let pots = 0;
+    grid(32, 12, 140, -W, W, W, (x, z, h) => {
+      if (!look(x, z) || site.region !== Region.Kiln || !open(0) || site.slope > 0.32) return;
+      if (site.surface !== Surface.Basalt && site.surface !== Surface.Obsidian && site.surface !== Surface.Rock && site.surface !== Surface.Dirt) return;
+      const patch = 0.5 + 0.5 * noise2(x / 30, z / 30, seed + 72);
+      if (h01(h) > 0.14 + 0.6 * patch) return;
+      cluster(x, z, h, 3 + Math.floor(4 * h01b(h)), 4, (cx, cz, hk) => {
+        if (!look(cx, cz) || !open(0) || site.slope > 0.35 || site.clear < 0.8) return;
+        if (site.surface === Surface.Grass || site.surface === Surface.Moss) return;
+        const pick = h01(hk);
+        if (pick < 0.5) stones(cx, cz, hk, 0.4, 1);
+        else if (pick < 0.74) put('bush', cx, cz, site.y - 0.03, 0.4 + 0.22 * h01b(hk), 0.8 + 0.2 * h01(hash32(hk + 9)), hk);
+        else if (pick < 0.92 || pots >= 26 || site.clear < 2.5) flowers(cx, cz, hk);
+        else {
+          // An ember pot: a fumarole no higher than a shin, glowing in its throat.
+          put('ventCone', cx, cz, site.y - 0.05, 0.14 + 0.07 * h01b(hk), 0.9, hk);
+          pots++;
+        }
+      });
+    });
+  }
+
+  // ---- beaches: pebbles at the tideline, marram tussocks and sea pinks above it ----
+  grid(33, 8, -W, -W, W, W, (x, z, h) => {
+    if (!look(x, z) || site.surface !== Surface.Sand || site.region !== Region.Coast) return;
+    if ((site.flags & F_NOPROP) !== 0 || site.depth > 0.02 || site.slope > 0.4 || site.y < 0.4 || site.y > 5) return;
+    const patch = 0.5 + 0.5 * noise2(x / 27, z / 27, seed + 73);
+    if (h01(h) > 0.2 + 0.55 * patch) return;
+    cluster(x, z, h, 2 + Math.floor(4 * h01b(h)), 3.4, (cx, cz, hk) => {
+      if (!look(cx, cz) || site.surface !== Surface.Sand || (site.flags & F_NOPROP) !== 0 || site.depth > 0.02 || site.y < 0.4 || site.slope > 0.45 || site.clear < 0.8) return;
+      const pick = h01(hk);
+      if (site.y < 1.1) {
+        if (pick < 0.8) stones(cx, cz, hk, 0.5, 1.05);
+      } else if (site.y < 1.9) {
+        // The strandline: what the last high tide left.
+        if (pick < 0.3) put('driftwood', cx, cz, site.y, 0.55 + 0.8 * h01b(hk), 1, hk);
+        else if (pick < 0.85) stones(cx, cz, hk, 0.5, 1.1);
+      } else if (pick < 0.62) tussock(cx, cz, hk);
+      else if (pick < 0.8) stones(cx, cz, hk, 0.4, 0.8);
+      else flowers(cx, cz, hk);
+    });
+  });
+
+  // ---- the lake shore: pebble banks on the sand, flowers where the grass begins ----
+  grid(34, 7.5, -125, -125, 125, 125, (x, z, h) => {
+    if (!look(x, z) || site.region !== Region.Bowl || (site.flags & F_NOPROP) !== 0 || site.depth > 0.02 || site.slope > 0.4) return;
+    if (site.y > 33.6 || h01(h) > 0.34) return;
+    cluster(x, z, h, 2 + Math.floor(3 * h01b(h)), 2.4, (cx, cz, hk) => {
+      if (!look(cx, cz) || (site.flags & F_NOPROP) !== 0 || site.depth > 0.02 || site.y > 34 || site.clear < 0.8) return;
+      if (site.surface === Surface.Sand) stones(cx, cz, hk, 0.45, 0.95);
+      else if (site.surface === Surface.Grass && h01(hk) < 0.6) flowers(cx, cz, hk);
+    });
+  });
+
+  // ---- the quarry floor: dressed blocks left where they were cut, and spoil ----
+  {
+    const q = DRUMHEAD.quarry;
+    grid(35, 6.5, q.x - q.r, q.z - q.r, q.x + q.r, q.z + q.r, (x, z, h) => {
+      if (Math.hypot(x - q.x, z - q.z) > q.r * 0.92 || !look(x, z) || !open(0) || site.slope > 0.3 || site.y > q.floor + 2.5) return;
+      if (h01(h) > 0.5) return;
+      cluster(x, z, h, 2 + Math.floor(3 * h01b(h)), 2.2, (cx, cz, hk) => {
+        if (!look(cx, cz) || !open(0) || site.slope > 0.3 || site.clear < 1 || site.y > q.floor + 2.5) return;
+        stones(cx, cz, hk, 0.55, 1.15);
+      });
+    });
+  }
+
+  // ---- verges: flowers and the odd stone along the paths through grass ----
+  grid(36, 3.6, -W, -W, W, W, (x, z, h) => {
+    if (!look(x, z) || !open(0) || site.slope > 0.65 || site.clear < 0.5 || site.clear > 2.5) return;
+    if (site.surface !== Surface.Grass && site.surface !== Surface.Moss) return;
+    const drift = 0.5 + 0.5 * noise2(x / 19, z / 19, seed + 75);
+    if (h01(h) > (site.region === Region.Reedcrown ? 0.2 : 0.55) * drift) return;
+    cluster(x, z, h, 2 + Math.floor(3 * h01b(h)), 1.9, (cx, cz, hk) => {
+      if (!look(cx, cz) || !open(0) || site.clear < 0.45 || site.clear > 3.2) return;
+      if (site.surface !== Surface.Grass && site.surface !== Surface.Moss) return;
+      if (h01(hk) < 0.78) flowers(cx, cz, hk);
+      else stones(cx, cz, hk, 0.3, 0.6);
+    });
+  });
+
+  // ---- Reedcrown: alpine flowers in drifts on the high turf ----
+  grid(37, 13, -W, -W, W, 60, (x, z, h) => {
+    if (!look(x, z) || site.region !== Region.Reedcrown || !open(0) || site.slope > 0.45 || site.clear < 0.6) return;
+    if (site.surface !== Surface.Grass && site.surface !== Surface.Moss) return;
+    if (h01(h) > 0.2 * (0.4 + 1.2 * (0.5 + 0.5 * noise2(x / 24, z / 24, seed + 74)))) return;
+    cluster(x, z, h, 2 + Math.floor(3 * h01b(h)), 3, (cx, cz, hk) => {
+      if (!look(cx, cz) || !open(0) || site.slope > 0.5 || site.clear < 0.5) return;
+      if (site.surface !== Surface.Grass && site.surface !== Surface.Moss) return;
+      flowers(cx, cz, hk);
+    });
+  });
+
+  // ---- the Tines: tussocks and flowers on their caps, shrubs clinging to the sheer faces ----
+  for (let t = 0; t < 2; t++) {
+    const tn = t === 0 ? TINES.a : TINES.b;
+    const h0 = hash2i(t, 13, seed + 9005);
+    cluster(tn.x, tn.z, h0, 12, tn.r - 1.6, (cx, cz, hk) => {
+      if (!look(cx, cz) || site.y < tn.top - 1 || site.slope > 0.3) return;
+      const pick = h01(hk);
+      if (pick < 0.6) tussock(cx, cz, hk);
+      else if (pick < 0.8) flowers(cx, cz, hk);
+      else stones(cx, cz, hk, 0.35, 0.7);
+    });
+    // On the faces: only where the rock is too steep to stand on.
+    for (let k = 0; k < 16; k++) {
+      const hk = hash32(h0 + 977 * (k + 1));
+      const a = (k / 16) * Math.PI * 2 + h01(hk);
+      const rr = tn.r + 0.4 + 2.2 * h01b(hk);
+      const cx = tn.x + Math.cos(a) * rr, cz = tn.z + Math.sin(a) * rr;
+      if (!look(cx, cz) || site.slope < 2.5 || site.y < 4 || site.y > tn.top - 2.5) continue;
+      put('bush', cx, cz, site.y - 0.25, 0.55 + 0.5 * h01(hash32(hk + 3)), 0.7 + 0.3 * h01b(hash32(hk + 4)), hk);
+    }
+  }
 }

@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { hash3i, makeRng, noise3, type Rng } from '../../core/math';
 import type { PropKind } from '../api';
 import { PROP_BASE } from '../gen/props';
+import { LOOK } from './looks';
 
 export interface PropModel {
   geometry: THREE.BufferGeometry;
@@ -393,7 +394,107 @@ function deadTreeModel(variant: number): PropModel {
   return { geometry: b.build(), glow: null, far: null };
 }
 
+/** A tussock of dry grass: a fan of broad straw blades, lit as one soft tuft. */
+function tussockModel(): PropModel {
+  const { h, r } = PROP_BASE.bush;
+  const rng = makeRng(5100);
+  const b = new Builder();
+  const lo = C(0x5f6a38), hi = C(0xc9bf78), tip = C(0xefe3b0);
+  const paint: Paint = (p, _nn, c, out) => {
+    out.copy(lo).lerp(hi, smooth(0, h * 0.6, p.y)).lerp(tip, 0.6 * smooth(h * 0.55, h * 0.95, p.y));
+    out.multiplyScalar(0.9 + 0.2 * hashP(c, 53));
+  };
+  const soft = new THREE.Vector3(0, -h * 0.7, 0);
+  const o: AddOptions = { doubleSided: true, puff: 1, center: soft, mask: footMask(0.3, 0.75) };
+  const blades = 15;
+  for (let i = 0; i < blades; i++) {
+    const a = (i / blades) * Math.PI * 2 + rng.range(-0.25, 0.25);
+    const inner = i % 3 === 0;
+    const d = r * (inner ? rng.range(0.02, 0.12) : rng.range(0.12, 0.3));
+    const bh = h * (inner ? rng.range(0.75, 0.95) : rng.range(0.4, 0.7));
+    const out = r * (inner ? rng.range(0.1, 0.3) : rng.range(0.45, 0.85));
+    const w = rng.range(0.07, 0.11);
+    const bx = Math.cos(a) * d, bz = Math.sin(a) * d;
+    const sx = -Math.sin(a) * w, sz = Math.cos(a) * w;
+    const j1 = new THREE.Vector3(bx + Math.cos(a) * out * 0.45, bh * 0.7, bz + Math.sin(a) * out * 0.45);
+    // Outer blades arch over and hang their tips.
+    const j2 = new THREE.Vector3(bx + Math.cos(a) * out, bh * (inner ? 1 : 0.82), bz + Math.sin(a) * out);
+    b.tri(new THREE.Vector3(bx - sx, -0.05, bz - sz), new THREE.Vector3(bx + sx, -0.05, bz + sz), new THREE.Vector3(j1.x - sx * 0.7, j1.y, j1.z - sz * 0.7), paint, o);
+    b.tri(new THREE.Vector3(bx + sx, -0.05, bz + sz), new THREE.Vector3(j1.x + sx * 0.7, j1.y, j1.z + sz * 0.7), new THREE.Vector3(j1.x - sx * 0.7, j1.y, j1.z - sz * 0.7), paint, o);
+    b.tri(new THREE.Vector3(j1.x - sx * 0.7, j1.y, j1.z - sz * 0.7), new THREE.Vector3(j1.x + sx * 0.7, j1.y, j1.z + sz * 0.7), j2, paint, o);
+  }
+  return { geometry: b.build(), glow: null, far: null };
+}
+
+/** Sage scrub: a low, wide scatter of dusty grey-green tufts on dark stems. Reads as brush, not as a boulder. */
+function sageModel(): PropModel {
+  const { h, r } = PROP_BASE.bush;
+  const rng = makeRng(5200);
+  const b = new Builder();
+  const pal = { lo: C(0x56634a), hi: C(0xa3ae84), sun: C(0xd6d8ae) };
+  const paint = leafPaint(pal, h * 0.1, h * 0.75, 57);
+  const twig = flat(C(0x4a3d30));
+  const tufts = 6;
+  for (let i = 0; i < tufts; i++) {
+    const a = (i / tufts) * Math.PI * 2 + rng.range(-0.4, 0.4);
+    const d = i === 0 ? 0 : r * rng.range(0.4, 0.82);
+    const br = r * (i === 0 ? 0.42 : rng.range(0.24, 0.36));
+    const x = Math.cos(a) * d, z = Math.sin(a) * d;
+    const y = h * (i === 0 ? 0.5 : rng.range(0.24, 0.42));
+    limb(b, new THREE.Vector3(x * 0.25, -0.05, z * 0.25), new THREE.Vector3(x, y - br * 0.3, z), 0.05, 0.03, 3, twig);
+    const center = new THREE.Vector3(x, y - br * 0.5, z), mid = new THREE.Vector3(x, y, z);
+    b.add(new THREE.IcosahedronGeometry(1, 0), place(x, y, z, br, br * 0.62, br, i * 1.3), paint, {
+      puff: 0.55, center,
+      warp: (p) => {
+        const k = 1 + 0.3 * noise3(p.x * 2.4 + i, p.y * 2.4, p.z * 2.4, 11);
+        p.sub(mid).multiplyScalar(k).add(mid);
+      },
+    });
+  }
+  return { geometry: b.build(), glow: null, far: null };
+}
+
+/** Ember bramble: a charred, crooked shrub of the lava fields that keeps a few leaves the colour of coals. */
+function brambleModel(): PropModel {
+  const { h, r } = PROP_BASE.bush;
+  const rng = makeRng(5300);
+  const b = new Builder();
+  const bark = gradient(C(0x2e2927), C(0x57443a), 0, h, { jitter: 0.12, under: 0, lift: 0, seed: 59 });
+  const leafLo = C(0xb8361c), leafHi = C(0xf59a2c);
+  const leaf: Paint = (p, _nn, c, out) => { out.copy(leafLo).lerp(leafHi, hashP(c, 61)); };
+  const soft = new THREE.Vector3(0, -0.4, 0);
+  const stems = 6;
+  for (let i = 0; i < stems; i++) {
+    const a = (i / stems) * Math.PI * 2 + rng.range(-0.35, 0.35);
+    const reach = r * rng.range(0.35, 0.8), top = h * rng.range(0.55, 1);
+    const j0 = new THREE.Vector3(Math.cos(a) * 0.06, -0.05, Math.sin(a) * 0.06);
+    const j1 = new THREE.Vector3(Math.cos(a + 0.5) * reach * 0.45, top * 0.5, Math.sin(a + 0.5) * reach * 0.45);
+    const j2 = new THREE.Vector3(Math.cos(a - 0.2) * reach, top, Math.sin(a - 0.2) * reach);
+    limb(b, j0, j1, 0.06, 0.04, 3, bark, { mask: footMask(0.2, 0.5) });
+    limb(b, j1, j2, 0.04, 0.012, 3, bark);
+    // A side twig, and leaves at the ends.
+    const j3 = new THREE.Vector3(j1.x * 1.5 + rng.range(-0.15, 0.15), j1.y + top * 0.22, j1.z * 1.5 + rng.range(-0.15, 0.15));
+    limb(b, j1, j3, 0.03, 0.01, 3, bark);
+    for (const tip of [j2, j3]) {
+      for (let k = 0; k < 2; k++) {
+        const la = rng.range(0, 6.28), ls = rng.range(0.1, 0.16);
+        const base = new THREE.Vector3(tip.x + rng.range(-0.05, 0.05), tip.y - rng.range(0, 0.12), tip.z + rng.range(-0.05, 0.05));
+        b.tri(
+          base,
+          new THREE.Vector3(base.x + Math.cos(la) * ls, base.y + ls * 0.5, base.z + Math.sin(la) * ls),
+          new THREE.Vector3(base.x + Math.cos(la + 1.3) * ls * 0.6, base.y + ls * 1.1, base.z + Math.sin(la + 1.3) * ls * 0.6),
+          leaf, { doubleSided: true, puff: 1, center: soft },
+        );
+      }
+    }
+  }
+  return { geometry: b.build(), glow: null, far: null };
+}
+
 function bushModel(variant: number): PropModel {
+  if (variant === LOOK.bushTussock) return tussockModel();
+  if (variant === LOOK.bushSage) return sageModel();
+  if (variant === LOOK.bushBramble) return brambleModel();
   const { h, r } = PROP_BASE.bush;
   const rng = makeRng(5000 + variant * 19);
   const b = new Builder();
@@ -476,7 +577,59 @@ const rockPaint = (h: number, seed: number): Paint =>
 const rockMask = (foot: number, cap: number) => (p: THREE.Vector3, n: THREE.Vector3): number =>
   Math.max(0.9 * (1 - smooth(0, foot, p.y)), cap * smooth(0.55, 0.9, n.y));
 
+/** Looks of the small rock that are not one stone: a spill of pebbles, quarried blocks, a fan of scree. */
+function rubbleModel(look: number): PropModel {
+  const { h, r } = PROP_BASE.rock;
+  const rng = makeRng(7500 + look * 37);
+  const b = new Builder();
+  const paint = rockPaint(h * 0.6, 67 + look);
+  if (look === LOOK.rockSlab) {
+    // Two dressed blocks left where they were cut, one tipped against the other.
+    const blocks: [number, number, number, number, number, number, number, number][] = [
+      [0, 0, 1.25, 0.5, 0.72, 0.2, 0, 0], [0.75, 0.52, 0.62, 0.34, 0.5, 1.1, 0.16, 0.3],
+    ];
+    for (const [x, z, sx, sy, sz, yaw, tip, lift] of blocks) {
+      const g = new THREE.BoxGeometry(1, 1, 1);
+      const m = new THREE.Matrix4().compose(
+        new THREE.Vector3(x * r, sy * r * 0.5 - 0.04 + lift * 0.2, z * r),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(tip, yaw, tip * 0.6)),
+        new THREE.Vector3(sx * r, sy * r, sz * r),
+      );
+      b.add(g, m, paint, {
+        mask: rockMask(0.12, 0.2),
+        warp: (p) => { p.x += 0.03 * noise3(p.x * 3, p.y * 3, p.z * 3, 5); p.z += 0.03 * noise3(p.z * 3, p.x * 3, p.y * 3, 6); },
+      });
+    }
+    return { geometry: b.build(), glow: null, far: null };
+  }
+  const pebbles = look === LOOK.rockPebbles;
+  const count = pebbles ? 7 : 5;
+  for (let i = 0; i < count; i++) {
+    const a = rng.range(0, 6.28), d = r * (i === 0 ? 0 : 0.5 + 1.25 * Math.sqrt(rng.next()));
+    const k = pebbles ? (i === 0 ? 0.55 : rng.range(0.18, 0.42)) : (i === 0 ? 0.6 : rng.range(0.22, 0.45));
+    const sx = r * k * rng.range(0.9, 1.3), sz = r * k * rng.range(0.7, 1), sy = pebbles ? h * k * 0.7 : h * k * rng.range(0.8, 1.5);
+    const cut = chisel(rng, pebbles ? 2 : 5, 1);
+    const m = new THREE.Matrix4().compose(
+      new THREE.Vector3(Math.cos(a) * d, sy * 0.45, Math.sin(a) * d),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(pebbles ? 0 : rng.range(-0.5, 0.5), rng.range(0, 6.28), pebbles ? 0 : rng.range(-0.5, 0.5))),
+      new THREE.Vector3(sx, sy, sz),
+    );
+    const inv = m.clone().invert();
+    b.add(new THREE.IcosahedronGeometry(1, 0), m, paint, {
+      mask: rockMask(0.1, pebbles ? 0.1 : 0.15),
+      warp: (p) => {
+        p.applyMatrix4(inv);
+        cut(p);
+        p.applyMatrix4(m);
+        if (p.y < -0.06) p.y = -0.06;
+      },
+    });
+  }
+  return { geometry: b.build(), glow: null, far: null };
+}
+
 function rockModel(kind: 'rock' | 'boulder', variant: number): PropModel {
+  if (kind === 'rock' && variant >= 3) return rubbleModel(variant);
   const { h, r } = PROP_BASE[kind];
   const rng = makeRng(7000 + variant * 29 + (kind === 'rock' ? 0 : 300));
   const b = new Builder();
@@ -787,19 +940,26 @@ function flowerModel(variant: number): PropModel {
   const { h, r } = PROP_BASE.flowerPatch;
   const rng = makeRng(18000 + variant * 67);
   const b = new Builder();
-  const stem = flat(C(0x5f9440));
+  // 0–2 grow anywhere there is grass; the rest belong to a place (see looks.ts).
+  const dry = variant === LOOK.flowerDesert || variant === LOOK.flowerSulphur;
+  const stem = flat(dry ? C(0x8a8a58) : variant === LOOK.flowerShore ? C(0x7a9a6a) : C(0x5f9440));
   const petals = [
     [C(0xfff6d8), C(0xffd84a)],
     [C(0xf7b6d2), C(0xe8609a)],
     [C(0xc9c2ff), C(0x7f8cf0)],
-  ][variant % 3];
-  const heart = C(0xffc83a);
+    [C(0xff7a3c), C(0xe83a2a)],   // desert: fire poppies on Drumhead's clay
+    [C(0xfff0a0), C(0xe6d23c)],   // sulphur blossom on Kiln's basalt
+    [C(0xf4f8ff), C(0x5a8cf0)],   // alpine: white and gentian blue
+    [C(0xffd0e0), C(0xf070b0)],   // shore: sea pinks
+  ][variant % 7];
+  const heart = variant === LOOK.flowerDesert ? C(0x3a2420) : C(0xffc83a);
   const soft = new THREE.Vector3(0, -1.2, 0);
-  const count = 13;
+  const count = dry ? 9 : 13;
   for (let i = 0; i < count; i++) {
     const a = rng.range(0, 6.28), d = r * Math.sqrt(rng.next()) * 0.95;
     const x = Math.cos(a) * d, z = Math.sin(a) * d;
-    const fh = h * rng.range(0.6, 1.15);
+    // Meadow flowers stand clear of the grass they grow in, or they would never be seen.
+    const fh = h * (dry ? rng.range(0.35, 0.8) : rng.range(1.05, 1.9));
     const w = 0.012;
     const yaw = rng.range(0, 3.14);
     const sx = Math.cos(yaw) * w, sz = Math.sin(yaw) * w;
@@ -807,8 +967,20 @@ function flowerModel(variant: number): PropModel {
     b.tri(new THREE.Vector3(x - sx, -0.02, z - sz), new THREE.Vector3(x + sx, -0.02, z + sz), top, stem, { doubleSided: true, puff: 1, center: soft });
     // Blossom: a shallow cup of four petals around a golden heart.
     const col = petals[i % 2];
-    const pr = rng.range(0.05, 0.08);
+    const pr = dry ? rng.range(0.06, 0.09) : rng.range(0.07, 0.105);
     const paint: Paint = (p, _nn, _cc, out) => { out.copy(Math.hypot(p.x - top.x, p.z - top.z) < pr * 0.3 ? heart : col); };
+    if (dry && i % 2 === 0) {
+      // A rosette of fleshy leaves at the foot: these keep their water.
+      for (let k = 0; k < 3; k++) {
+        const la = yaw + (k / 3) * Math.PI * 2, ll = rng.range(0.1, 0.16);
+        b.tri(
+          new THREE.Vector3(x + Math.cos(la - 0.5) * 0.03, 0, z + Math.sin(la - 0.5) * 0.03),
+          new THREE.Vector3(x + Math.cos(la + 0.5) * 0.03, 0, z + Math.sin(la + 0.5) * 0.03),
+          new THREE.Vector3(x + Math.cos(la) * ll, 0.07, z + Math.sin(la) * ll),
+          stem, { doubleSided: true, puff: 1, center: soft },
+        );
+      }
+    }
     for (let k = 0; k < 4; k++) {
       const a0 = yaw + (k / 4) * Math.PI * 2, a1 = a0 + Math.PI / 2;
       const p0 = new THREE.Vector3(top.x + Math.cos(a0) * pr, top.y + pr * 0.45, top.z + Math.sin(a0) * pr);
@@ -847,14 +1019,7 @@ function mushroomModel(variant: number): PropModel {
   return { geometry: b.build(), glow: variant % 3 === 1 ? glow.build() : null, far: null };
 }
 
-/** How many variants each kind has. */
-export const PROP_VARIANTS: Record<PropKind, number> = {
-  tree: 3, treePale: 3, treeDead: 2, treeBroadleaf: 3, pine: 3, bush: 3, reedClump: 3,
-  rock: 3, boulder: 3, spire: 3, basaltColumn: 3, obsidianShard: 2, stalagmite: 3,
-  bellSmall: 2, windsock: 2, lantern: 2, waystone: 2, ventCone: 2, driftwood: 3, flowerPatch: 3, mushroom: 3,
-};
-
-/** Build one variant of one prop kind. */
+/** Build one model of one prop kind: a variant or a look (see looks.ts). */
 export function buildPropModel(kind: PropKind, variant: number): PropModel {
   switch (kind) {
     case 'tree': case 'treeBroadleaf': return treeModel(kind, variant);
@@ -891,14 +1056,37 @@ export interface SeaStackSpec {
   stretch: number;
   yaw: number;
   seed: number;
+  /** A tine: a flat-topped pillar of dark columnar rock, kin to the Tines off the south coast. */
+  tine?: boolean;
 }
 
 /** One merged, world-space mesh of weathered sea stacks: dark at the tideline, pale above, green on top. */
 export function buildSeaStacks(specs: SeaStackSpec[]): THREE.BufferGeometry {
   const b = new Builder();
   const wet = C(0x4f4b48), rock = C(0xb7ad9c), pale = C(0xdcd3c0), moss = C(0x7c9c5c);
+  const slate = C(0x5a5d6c), slatePale = C(0x8a8a90), cap = C(0x8f9a5c);
   for (const sp of specs) {
     const rng = makeRng(sp.seed);
+    if (sp.tine) {
+      // Organ-pipe basalt: every pipe its own tone, a dark tideline, dry moss on the cap.
+      const sides = 11;
+      const tinePaint: Paint = (p, n, c, out) => {
+        const pipe = Math.floor(((Math.atan2(c.z, c.x) / (Math.PI * 2)) + 0.5) * sides * 2);
+        const tone = hash3i(pipe, sp.seed, 7, 3) / 4294967296;
+        out.copy(slate).lerp(slatePale, 0.55 * tone + 0.25 * smooth(0, sp.h, p.y));
+        out.multiplyScalar(0.9 + (hashP(c, sp.seed + 3) - 0.5) * 0.14);
+        out.lerp(wet, 1 - smooth(0.4, 2.6, p.y));
+        if (n.y > 0.5) out.lerp(cap, 0.8);
+      };
+      const rings: Ring[] = [
+        { y: -8, r: sp.r * 1.4 }, { y: 0.8, r: sp.r * 1.22 }, { y: sp.h * 0.12, r: sp.r * 1.02 },
+        { y: sp.h * 0.55, r: sp.r * 0.93 }, { y: sp.h, r: sp.r * 0.85 }, { y: sp.h + 0.05, r: sp.r * 0.3 },
+      ];
+      const local = new Builder();
+      stack(local, rings, sides, rng, 0.07, tinePaint, {}, 0.02);
+      b.add(local.build(), place(sp.x, 0, sp.z, 1, 1, 1, sp.yaw), tinePaint);
+      continue;
+    }
     const paint: Paint = (p, n, c, out) => {
       const y = p.y;
       const bed = Math.sin(y * 0.55 + hashP(c, sp.seed) * 1.6) * 0.5 + 0.5;

@@ -20,6 +20,7 @@ import { GLSL_SHARED_UNIFORMS } from '../../render/shared';
 import { makeRng } from '../../core/math';
 import type { WorldData } from '../api';
 import { GLSL_WORLD_TEXTURES, type WorldTextures } from './heightmap';
+import { GLSL_WORLD_LIGHTS, GLSL_WORLD_SHADOW } from './lighting';
 import { GLSL_GROUND_TONE, TERRAIN_NOISE_A, TERRAIN_NOISE_B } from './terrain';
 
 /** Radius (m) of the dense inner ring and the sparse outer ring, and the share of blades in the inner one. */
@@ -33,6 +34,7 @@ const VERT = /* glsl */ `
 ${GLSL_SUN_SHADOW_PARS_VERTEX}
 ${GLSL_SHARED_UNIFORMS}
 ${GLSL_WORLD_TEXTURES}
+${GLSL_WORLD_LIGHTS}
 ${GLSL_GROUND_TONE}
 attribute vec4 aSeed;
 attribute float aRing;
@@ -44,6 +46,7 @@ varying vec3 vWorldPos;
 varying vec3 vColor;
 varying vec3 vNormal;
 varying float vTip;
+varying vec3 vSmallLight;
 void main() {
   bool outer = aRing > 0.5;
   float tile = outer ? uGrass.y : uGrass.x;
@@ -103,6 +106,8 @@ void main() {
   vTip = y;
   vNormal = normalize(N + vec3(lean.x, 0.0, lean.y) * (0.5 * y));
   vWorldPos = wp;
+  // Fire, lightning, the lantern and the lamps light the blades as they light the ground under them.
+  vSmallLight = worldPointLight(wp, N) + worldLampLight(uv);
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
 }
 `;
@@ -110,17 +115,20 @@ void main() {
 const FRAG = /* glsl */ `
 ${GLSL_STYLIZED}
 ${GLSL_SUN_SHADOW_PARS_FRAGMENT}
+${GLSL_WORLD_SHADOW}
 varying vec3 vWorldPos;
 varying vec3 vColor;
 varying vec3 vNormal;
 varying float vTip;
+varying vec3 vSmallLight;
 void main() {
   vec3 V = normalize(uCamPos - vWorldPos);
-  float shadow = sunShadow(vWorldPos);
+  float shadow = worldSunShadow(vWorldPos, 1.5);
   vec3 col = stylizedLightRim(vColor, normalize(vNormal), V, vWorldPos, shadow, 0.12);
   // The sun shining through the blades when you look toward it.
   float back = max(dot(V, -uSunDir), 0.0);
   col += vColor * uSunColor * (back * back * back * 0.4 * vTip * shadow * cloudShadow(vWorldPos));
+  col += vColor * vSmallLight;
   gl_FragColor = vec4(applyFog(col, vWorldPos), 1.0);
 }
 `;
@@ -146,6 +154,7 @@ export class Grass {
         uSurfMap: { value: tex.surf },
         uNormalMap: { value: tex.normal },
         uWaterMap: { value: tex.water },
+        uLampMap: { value: tex.lamp },
         uBodyOffset: { value: new Float32Array(64) },
         uGrass: { value: new THREE.Vector4(40, 100, 20, 50) },
         uGrassCenter: { value: new THREE.Vector2() },

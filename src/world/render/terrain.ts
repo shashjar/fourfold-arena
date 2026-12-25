@@ -13,7 +13,9 @@ import {
   GLSL_STYLIZED, GLSL_SUN_SHADOW_PARS_FRAGMENT, GLSL_SUN_SHADOW_PARS_VERTEX, litShaderMaterial,
 } from '../../render/materials';
 import type { WorldData } from '../api';
+import { DRUMHEAD } from '../gen/layout';
 import { GLSL_WORLD_TEXTURES, type WorldTextures } from './heightmap';
+import { GLSL_WORLD_LIGHTS, GLSL_WORLD_SHADOW } from './lighting';
 
 /** Camera distance (metres, to the chunk's box) below which each LOD is used; beyond the last, the coarsest. */
 const LOD_DISTANCE: Record<Quality, readonly number[]> = {
@@ -27,13 +29,17 @@ const VERT = /* glsl */ `
 ${GLSL_SUN_SHADOW_PARS_VERTEX}
 uniform sampler2D uNormalMap;
 uniform float uInvWorld;
+uniform vec3 uSunDir;
 varying vec3 vWorldPos;
 void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vWorldPos = wp.xyz;
-  // Offset the shadow lookup along the true surface normal: steep ground would otherwise shadow itself in stipples.
+  // Offset the shadow lookup along the true surface normal: steep ground would otherwise shadow
+  // itself in stipples. The more the light grazes the slope, the further the lookup has to stand off.
   vec2 n = texture2D(uNormalMap, wp.xz * uInvWorld + 0.5).rg;
-  sunShadowVertex(wp.xyz, vec3(n.x, sqrt(max(1.0 - dot(n, n), 0.0)), n.y) * 2.5);
+  vec3 N = vec3(n.x, sqrt(max(1.0 - dot(n, n), 0.0)), n.y);
+  float graze = 1.0 - clamp(dot(N, uSunDir), 0.0, 1.0);
+  sunShadowVertex(wp.xyz, N * (2.5 + 9.0 * graze * graze));
   gl_Position = projectionMatrix * viewMatrix * wp;
 }
 `;
@@ -64,12 +70,26 @@ const FRAG = /* glsl */ `
 ${GLSL_STYLIZED}
 ${GLSL_SUN_SHADOW_PARS_FRAGMENT}
 ${GLSL_WORLD_TEXTURES}
+${GLSL_WORLD_LIGHTS}
+${GLSL_WORLD_SHADOW}
 ${GLSL_GROUND_TONE}
 uniform float uInvSize;
 uniform float uFacet;
 uniform float uSeaBody;
 uniform float uHighTide;
+uniform vec4 uDrum;         // the Drumhead mesa: centre x, z, radius, top height
 varying vec3 vWorldPos;
+
+// Hexagonal cells of unit width: x = distance to the nearest cell edge (0 on the edge,
+// 0.5 at the centre), y = a random number per cell.
+vec2 hexCell(vec2 p) {
+  const vec2 s = vec2(1.0, 1.7320508);
+  vec4 c = floor(vec4(p, p - vec2(0.5, 1.0)) / s.xyxy) + 0.5;
+  vec4 h = vec4(p - c.xy * s, p - (c.zw + 0.5) * s);
+  vec4 r = dot(h.xy, h.xy) < dot(h.zw, h.zw) ? vec4(h.xy, c.xy) : vec4(h.zw, c.zw + 0.5);
+  vec2 q = abs(r.xy);
+  return vec2(0.5 - max(dot(q, s * 0.5), q.x), fract(sin(dot(r.zw, vec2(127.1, 311.7))) * 43758.5453));
+}
 
 void main() {
   vec3 wp = vWorldPos;
@@ -99,6 +119,7 @@ void main() {
   // ---- cliffs: rock with painted strata, wherever the ground is steep ----
   float slope = 1.0 - Ns.y;
   float cliff = smoothstep(0.24, 0.4, slope + (nB.r - 0.5) * 0.2 + (nA.r - 0.5) * 0.08);
+  vec2 flute = vec2(0.0);
   if (cliff > 0.002) {
     float warp = nA.g * 2.2 + nB.b * 0.5;
     float b1 = sin(wp.y * 0.74 + warp * 3.0);
@@ -116,6 +137,20 @@ void main() {
     rock *= mix(0.9, 1.07, smoothstep(0.45, 0.52, fc.r));
     rock *= 1.0 - (0.1 + 0.2 * clf.a) * smoothstep(0.5, 0.6, fc.a);
     rock *= 1.0 - (0.1 + 0.16 * clf.a) * smoothstep(0.52, 0.6, rn.g);
+    // Columnar rock (basalt, the Tines): the face is a rank of organ pipes, each its own
+    // tone, parted by dark joints and broken across at its own heights.
+    float pipes = smoothstep(0.5, 0.9, clf.a) * cliff * (1.0 - smoothstep(170.0, 420.0, dist));
+    if (pipes > 0.01) {
+      float alongZ = step(ax.y, ax.x);
+      float u = mix(wp.x, wp.z, alongZ) * 0.58 + (nA.g - 0.5) * 0.7;
+      float ci = floor(u), cf = fract(u);
+      float ch = fract(sin(ci * 127.1 + alongZ * 31.7) * 43758.5453);
+      float joint = smoothstep(0.7, 0.97, abs(cf - 0.5) * 2.0);
+      float brk = fract(wp.y * 0.19 + ch * 9.0);
+      float across = (1.0 - smoothstep(0.0, 0.035, brk)) * (1.0 - smoothstep(60.0, 150.0, dist));
+      rock *= 1.0 + pipes * ((ch - 0.5) * 0.3 - 0.42 * joint - 0.3 * across + 0.1 * smoothstep(0.035, 0.12, brk) * (1.0 - smoothstep(0.12, 0.5, brk)));
+      flute = (cf - 0.5) * pipes * 1.3 * vec2(1.0 - alongZ, alongZ);
+    }
     // A lighter lip where the cliff breaks from the flat above it.
     rock *= 1.0 + 0.1 * smoothstep(0.55, 0.9, alb.a);
     albedo = mix(albedo, rock, cliff);
@@ -132,10 +167,61 @@ void main() {
   float cav = mix(0.7, 0.58, 1.0 - surf.r);
   albedo *= mix(cav, 1.0, smoothstep(0.0, 0.5, alb.a)) * mix(1.0, 1.09, smoothstep(0.5, 1.0, alb.a));
 
+  // ---- patterned ground, up close: jointed basalt pavement, and the cracked clay of Drumhead ----
+  vec4 lampTex = texture2D(uLampMap, uv);
+  float joints = 0.0;
+  vec2 tilt = vec2(0.0);
+  float clay = lampTex.a * (1.0 - hard);
+  float patK = (1.0 - smoothstep(0.02, 0.1, slope)) * (1.0 - surf.r) * (1.0 - smoothstep(50.0, 115.0, dist)) * max(hard, clay);
+  if (patK > 0.01) {
+    // Warped, so no two cells are alike.
+    vec2 pw = wp.xz + (nA.gb - 0.5) * 2.4 + (nB.rg - 0.5) * 0.4;
+    if (hard > clay) {
+      // The tops of basalt columns: six-sided setts, each a shade of its own, tipped a little.
+      vec2 hc = hexCell(pw * 0.92);
+      float aa = fwidth(hc.x);
+      float line = (1.0 - smoothstep(0.018, 0.03 + aa * 1.5, hc.x)) * clamp(1.0 - aa * 5.0, 0.0, 1.0);
+      joints = line * patK;
+      albedo *= 1.0 + patK * ((hc.y - 0.5) * 0.3 + 0.05);
+      albedo *= 1.0 - joints * 0.55;
+      tilt = (vec2(hc.y, fract(hc.y * 7.13)) - 0.5) * (0.2 * patK);
+    } else {
+      // Dried clay: broad plates, curled pale at the middle, parted by fine dark cracks.
+      vec2 hc = hexCell(pw * 0.5);
+      float aa = fwidth(hc.x);
+      float line = (1.0 - smoothstep(0.008, 0.016 + aa * 1.5, hc.x)) * clamp(1.0 - aa * 7.0, 0.0, 1.0);
+      albedo *= 1.0 + patK * ((hc.y - 0.5) * 0.12 + 0.06 * smoothstep(0.05, 0.35, hc.x) - 0.02);
+      albedo *= 1.0 - line * patK * 0.42;
+      tilt = (vec2(hc.y, fract(hc.y * 7.13)) - 0.5) * (0.07 * patK);
+    }
+  }
+  // The Drumhead itself: the mesa's top is a struck skin, worn in rings about its centre.
+  vec2 drumD = wp.xz - uDrum.xy;
+  float drumR = length(drumD) / uDrum.z;
+  if (drumR < 1.1 && wp.y > uDrum.w - 1.5) {
+    float rr = drumR + (nA.r - 0.5) * 0.045 + (nB.g - 0.5) * 0.012;
+    float f = abs(fract(rr * 3.3 + 0.18) - 0.5);
+    float band = 1.0 - smoothstep(0.035, 0.06, f);
+    float groove = smoothstep(0.06, 0.075, f) * (1.0 - smoothstep(0.08, 0.105, f));
+    float onTop = (1.0 - smoothstep(0.03, 0.12, slope)) * (1.0 - smoothstep(0.96, 1.04, rr));
+    albedo *= 1.0 + onTop * (0.13 * band - 0.15 * groove + 0.1 * (1.0 - smoothstep(0.05, 0.11, rr)));
+  }
+
   // ---- water's edge ----
   vec3 extra = vec3(0.0);
-  vec2 wm = texture2D(uWaterMap, uv).rg;
+  vec3 wm3 = texture2D(uWaterMap, uv).rgb;
+  vec2 wm = wm3.rg;
   float sunk = 0.0;
+  if (wm3.b > 0.5) {
+    // The strandline: wrack and shell grit left in a broken ribbon where the last high tide turned,
+    // and a fainter, older one above it.
+    float wn = (nA.b - 0.5) * 0.5 + (nB.g - 0.5) * 0.14;
+    float wy = wp.y - uHighTide - 0.2 - wn;
+    float gaps = smoothstep(0.4, 0.54, nB.a + (nA.r - 0.5) * 0.5);
+    float wrack = (1.0 - smoothstep(0.0, 0.07, abs(wy))) * gaps + 0.45 * (1.0 - smoothstep(0.0, 0.045, abs(wy - 0.42 - wn * 0.6))) * (1.0 - gaps * 0.5);
+    wrack *= (1.0 - cliff) * (1.0 - surf.r) * (1.0 - smoothstep(0.03, 0.12, slope)) * (1.0 - smoothstep(70.0, 150.0, dist));
+    albedo = mix(albedo, vec3(0.16, 0.13, 0.08) + vec3(0.3, 0.26, 0.18) * smoothstep(0.5, 0.7, nC.g), wrack * 0.82);
+  }
   if (wm.g != 0.0) {
     float id = abs(wm.g);
     float level = wm.r + uBodyOffset[int(id + 0.5)];
@@ -151,6 +237,7 @@ void main() {
       // A pale drying line at the top of the wet band: the painted shoreline.
       float line = smoothstep(0.34, 0.5, above - edgeN) * (1.0 - smoothstep(0.5, 0.62, above - edgeN));
       albedo += vec3(0.07, 0.065, 0.05) * line * (1.0 - cliff);
+
       if (above < 0.0) {
         sunk = clamp(-above * 0.45, 0.0, 1.0);
         albedo *= mix(vec3(1.0), vec3(0.5, 0.78, 0.8), sunk);
@@ -175,12 +262,16 @@ void main() {
   if (fn.y < 0.0) fn = -fn;
   float facet = uFacet * (1.0 - smoothstep(18.0, 52.0, dist));
   N = mix(N, fn, facet);
-  N.xz += (nB.rg - 0.5) * (0.1 * (1.0 - cliff)) + (nB.gb - 0.5) * (0.22 * cliff);
+  N.xz += (nB.rg - 0.5) * (0.1 * (1.0 - cliff)) + (nB.gb - 0.5) * (0.22 * cliff) + tilt + flute;
   N = normalize(N);
 
-  float shadow = sunShadow(wp);
+  // A shadow thrown onto a bed through water arrives scattered: softer the deeper it lies.
+  float shadow = mix(worldSunShadow(wp, 1.5), 1.0, sunk * 0.6);
   vec3 col = stylizedLightRim(albedo, N, V, wp, shadow, 0.22);
   col += extra * shadow * cloudShadow(wp);
+  // Small lights: fire, lightning and the lantern, and at night the lamps' own pools.
+  vec3 lampLight = lampTex.rgb * worldLampGain();
+  col += albedo * (worldPointLight(wp, N) + lampLight) + lampLight * 0.03;
 
   // Gloss: obsidian, ice and wet mud mirror the sky at grazing angles.
   float gloss = surf.b * (1.0 - sunk);
@@ -202,6 +293,8 @@ void main() {
     vec3 ember = vec3(1.0, 0.36, 0.07) * (lg * lg * 3.2 + lg * 0.5) * flick;
     float luma = dot(albedo, vec3(0.2126, 0.7152, 0.0722));
     col += ember * (albedo * 1.6 + luma * 0.5 + 0.05);
+    // The joints of the pavement still glow where the rock is hot.
+    col += vec3(1.0, 0.3, 0.05) * (joints * smoothstep(0.1, 0.5, lg) * (2.2 + 1.2 * flick));
   }
 
   gl_FragColor = vec4(applyFog(col, wp), 1.0);
@@ -276,11 +369,13 @@ export class Terrain {
         uSurfMap: { value: tex.surf },
         uNormalMap: { value: tex.normal },
         uWaterMap: { value: tex.water },
+        uLampMap: { value: tex.lamp },
         uBodyOffset: bodyOffsets,
         uInvSize: { value: 1 / world.size },
         uFacet: { value: 0.3 },
         uSeaBody: { value: seaBody },
         uHighTide: { value: highTide },
+        uDrum: { value: new THREE.Vector4(DRUMHEAD.mesa.x, DRUMHEAD.mesa.z, DRUMHEAD.mesa.r, DRUMHEAD.mesa.top) },
       },
     });
 

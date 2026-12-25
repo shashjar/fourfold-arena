@@ -9,6 +9,9 @@
 //   cliff    sRGB8 + A8: rock colour used on steep slopes; A = how columnar (basalt) the rock is.
 //   surf     RGBA8: R grass density, G strata strength, B gloss (obsidian, ice, wet mud),
 //            A lava glow (bounce light baked from the lava surfaces).
+//   lamp     sRGB8 + A8: light baked from everything that glows by itself (lantern flames, shrine hearts,
+//            vent throats): its colour times its strength on the ground around it. Shown at night.
+//            A = where Drumhead's bare level ground is cracked clay (see the terrain shader).
 //   water    RGBA16F, nearest: R = surface level of the nearest water body (before its dynamic
 //            offset), G = that body's id: positive inside the body, negative on its banks, 0 = none,
 //            B = 1 where the open sea can reach (ground below the highest tide, connected to the map edge).
@@ -21,6 +24,9 @@
 import * as THREE from 'three';
 import { noise2 } from '../../core/math';
 import { FLUID_SEA, FluidKind, Region, Surface, type WorldData } from '../api';
+import { TINES } from '../gen/layout';
+import { propLook } from './looks';
+import { STRUCTURE_PALETTE } from './structures';
 
 /** Size of the `uBodyOffset` uniform array (fluid body ids index it directly; id 0 is unused). */
 export const BODY_MAX = 64;
@@ -36,12 +42,15 @@ export interface WorldTextures {
   readonly cliff: THREE.DataTexture;
   readonly surf: THREE.DataTexture;
   readonly water: THREE.DataTexture;
+  readonly lamp: THREE.DataTexture;
   /** Ground colour per sample, linear RGB (3 floats per sample): the CPU copy of `albedo`. */
   readonly albedoLinear: Float32Array;
   /** Cliff rock colour per sample, linear RGB: the CPU copy of `cliff`. */
   readonly cliffLinear: Float32Array;
   /** Lava glow per sample, 0–1: the CPU copy of `surf.a`. */
   readonly lavaGlow: Float32Array;
+  /** Baked lamp light per sample, linear RGB: the CPU copy of `lamp`. */
+  readonly lampLinear: Float32Array;
   /** Region per sample with Sea and Coast replaced by the nearest inland region. */
   readonly homeRegion: Uint8Array;
   dispose(): void;
@@ -291,6 +300,74 @@ export function buildWorldTextures(renderer: THREE.WebGLRenderer, world: WorldDa
     boxBlur(lavaGlow, tmp, res, 1);
   }
 
+  // ---- lamp light: a pool of its own colour on the ground around everything that glows ----
+  const lampLinear = new Float32Array(n * 3);
+  {
+    const c = new THREE.Color();
+    const pool = (x: number, y: number, z: number, hex: number, power: number, reach: number): void => {
+      c.setHex(hex);
+      const x0 = Math.max(0, Math.floor((x - reach + half) / cell)), x1 = Math.min(res - 1, Math.ceil((x + reach + half) / cell));
+      const z0 = Math.max(0, Math.floor((z - reach + half) / cell)), z1 = Math.min(res - 1, Math.ceil((z + reach + half) / cell));
+      for (let jz = z0; jz <= z1; jz++) {
+        const dz = z - (-half + jz * cell);
+        for (let jx = x0; jx <= x1; jx++) {
+          const dx = x - (-half + jx * cell);
+          const d2h = dx * dx + dz * dz;
+          if (d2h > reach * reach) continue;
+          const j = jz * res + jx;
+          // A flame set into the ground (a vent's throat) still lights the ground beside it.
+          const dy = Math.max(y - H[j], 0.5);
+          if (dy > reach) continue;
+          const d2 = d2h + dy * dy;
+          const facing = (nx[j] * dx + ny[j] * dy + nz[j] * dz) / Math.sqrt(d2);
+          const fall = 1 - Math.sqrt(d2h) / reach;
+          const v = (power * smooth(-0.25, 0.75, facing) * fall * fall) / (1 + d2 * 0.06);
+          lampLinear[j * 3] += c.r * v; lampLinear[j * 3 + 1] += c.g * v; lampLinear[j * 3 + 2] += c.b * v;
+        }
+      }
+    };
+    for (const st of world.structures) {
+      for (const part of st.parts) {
+        const hex = STRUCTURE_PALETTE[part.mat].emissive;
+        if (hex === undefined) continue;
+        const power = Math.min(2.2, 0.6 + 0.9 * Math.sqrt(Math.abs(part.sx * part.sz)));
+        pool(part.x, part.y + part.sy * 0.5, part.z, hex, power, 8 + 3 * power);
+      }
+    }
+    // Props that glow: the pale fungus of the Hush Grove, and the throats of vents and fumaroles.
+    for (let k = 0; k < world.props.length; k++) {
+      const p = world.props[k];
+      if (p.kind === 'mushroom') {
+        if (propLook(world, homeRegion, p, k) % 3 === 1) pool(p.x, p.y + 0.3 * p.s, p.z, 0x58e8d8, 0.3 + 0.25 * p.s, 5.5);
+      } else if (p.kind === 'ventCone') {
+        pool(p.x, p.y + 2.4 * p.s, p.z, 0xff5a14, Math.min(1.6, 0.25 + 1.1 * p.s), 5 + 7 * p.s);
+      }
+    }
+    // Soft clip, keeping the hue.
+    for (let i = 0; i < n; i++) {
+      const m = Math.max(lampLinear[i * 3], lampLinear[i * 3 + 1], lampLinear[i * 3 + 2]);
+      if (m <= 0) continue;
+      const k = (1 - Math.exp(-m)) / m;
+      lampLinear[i * 3] *= k; lampLinear[i * 3 + 1] *= k; lampLinear[i * 3 + 2] *= k;
+    }
+  }
+  // Alpha carries a second, unrelated mask (the channel was free): where the bare, level ground of
+  // Drumhead dries to cracked clay. Strongest on the mesa tops.
+  const lampData = new Uint8Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    lampData[i * 4] = toSrgbByte(lampLinear[i * 3]);
+    lampData[i * 4 + 1] = toSrgbByte(lampLinear[i * 3 + 1]);
+    lampData[i * 4 + 2] = toSrgbByte(lampLinear[i * 3 + 2]);
+    const s = world.surface[i];
+    let clay = 0;
+    if (homeRegion[i] === Region.Drumhead && (s === Surface.Dirt || s === Surface.Rock || s === Surface.Stone) && world.fluidBody[i] === 0) {
+      clay = (1 - smooth(0.02, 0.1, 1 - ny[i])) * (0.5 + 0.5 * smooth(44, 52, H[i]));
+    }
+    lampData[i * 4 + 3] = Math.round(clay * 255);
+  }
+  const lamp = makeTexture(lampData, res, THREE.RGBAFormat, THREE.UnsignedByteType, { srgb: true });
+  lamp.name = 'WorldLamp';
+
   // ---- colours ----
   const groundLin: Record<number, Float32Array> = {};
   const col = new THREE.Color();
@@ -308,6 +385,11 @@ export function buildWorldTextures(renderer: THREE.WebGLRenderer, world: WorldDa
     col.setHex(CLIFF[c]);
     cliffLin[c * 3] = col.r; cliffLin[c * 3 + 1] = col.g; cliffLin[c * 3 + 2] = col.b;
   }
+  // Beds of lakes, pools and the sea: sand in the shallows, silt below, weed in dark drifts.
+  const bedSand = new THREE.Color(0xd9cba0), bedSilt = new THREE.Color(0x8f8a6a), bedDeep = new THREE.Color(0x4c5b58);
+  const bedWeed = new THREE.Color(0x40583c), seaWeed = new THREE.Color(0x3c5a50), bedMud = new THREE.Color(0x6a6450);
+  // The Tines: dark organ-pipe basalt, capped with dry moss.
+  const tineRock = new THREE.Color(0x716e72), tineCap = new THREE.Color(0x98a05e);
   const alpine = new THREE.Color(0xa6b07c);
   const basaltCliff = new THREE.Color(0x3b3a43);
   const obsidianCliff = new THREE.Color(0x1a1722);
@@ -348,6 +430,44 @@ export function buildWorldTextures(renderer: THREE.WebGLRenderer, world: WorldDa
         const t = 0.75 * smooth(58, 112, h);
         r += (alpine.r - r) * t; g += (alpine.g - g) * t; b += (alpine.b - b) * t;
       }
+      // Under water nothing is lawn: the bed is sand at the margin, silt further down, weed in drifts.
+      const fb = world.fluidBody[i];
+      const depth = fb > 0 && !isLava(fb) ? world.fluidLevel[i] - h : 0;
+      if (depth > 0.02) {
+        const soft = s === Surface.Grass || s === Surface.Moss || s === Surface.Reeds || s === Surface.Dirt || s === Surface.Sand || s === Surface.Mud;
+        const drifts = noise2(x / 17, z / 17, seed + 331) + 0.45 * noise2(x / 5.3, z / 5.3, seed + 332);
+        if (fb === FLUID_SEA) {
+          if (soft) {
+            const t = smooth(0.75, 1.7, depth) * (1 - 0.6 * smooth(6, 14, depth)) * smooth(-0.05, 0.3, drifts) * 0.62;
+            r += (seaWeed.r - r) * t; g += (seaWeed.g - g) * t; b += (seaWeed.b - b) * t;
+          }
+        } else if (soft) {
+          const marsh = s === Surface.Reeds || s === Surface.Mud;
+          const shallow = marsh ? bedMud : bedSand;
+          let t = smooth(0.03, 0.4, depth) * (s === Surface.Sand ? 0.35 : 1);
+          r += (shallow.r - r) * t; g += (shallow.g - g) * t; b += (shallow.b - b) * t;
+          t = smooth(0.7, 3, depth) * 0.85;
+          r += (bedSilt.r - r) * t; g += (bedSilt.g - g) * t; b += (bedSilt.b - b) * t;
+          t = smooth(3.5, 10, depth) * 0.8;
+          r += (bedDeep.r - r) * t; g += (bedDeep.g - g) * t; b += (bedDeep.b - b) * t;
+          t = smooth(0.5, 1.4, depth) * smooth(0.1, 0.45, drifts) * 0.5;
+          r += (bedWeed.r - r) * t; g += (bedWeed.g - g) * t; b += (bedWeed.b - b) * t;
+          // Pebble banks: paler, speckled.
+          const pebbles = 1 + 0.1 * smooth(0.1, 0.5, noise2(x / 7.1, z / 7.1, seed + 333)) * (1 - smooth(2, 6, depth));
+          r *= pebbles; g *= pebbles; b *= pebbles;
+        }
+      }
+      // The Tines.
+      let tine = 0;
+      for (const tn of [TINES.a, TINES.b]) tine = Math.max(tine, 1 - smooth(tn.r + 5, tn.r + 11, Math.hypot(x - tn.x, z - tn.z)));
+      if (tine > 0 && h > 0.4) {
+        const cap = tine * smooth(8, 20, h) * smooth(0.85, 0.97, ny[i]) * (0.55 + 0.45 * smooth(-0.3, 0.3, noise2(x / 3.1, z / 3.1, seed + 334)));
+        r += (tineCap.r - r) * cap; g += (tineCap.g - g) * cap; b += (tineCap.b - b) * cap;
+        // The foot of each pillar is the same dark rock as its face, not the pale skirt around it.
+        const foot = tine * smooth(0.04, 0.3, slope) * 0.85;
+        r += (tineRock.r * 0.8 - r) * foot; g += (tineRock.g * 0.8 - g) * foot; b += (tineRock.b * 0.8 - b) * foot;
+      }
+
       // Broad value drift so no region is one flat wash.
       const drift = 1 + 0.07 * noise2(x / 90, z / 90, seed + 311) + 0.035 * noise2(x / 31, z / 31, seed + 312);
       r *= drift; g *= drift; b *= drift;
@@ -360,6 +480,10 @@ export function buildWorldTextures(renderer: THREE.WebGLRenderer, world: WorldDa
         strata *= 0.5;
       } else if (s === Surface.Stone) {
         cr += (r - cr) * 0.6; cg += (g - cg) * 0.6; cb += (b - cb) * 0.6;
+      }
+      if (tine > 0) {
+        cr += (tineRock.r - cr) * tine; cg += (tineRock.g - cg) * tine; cb += (tineRock.b - cb) * tine;
+        columnar = Math.max(columnar, tine); strata *= 1 - 0.75 * tine;
       }
       cr *= drift; cg *= drift; cb *= drift;
 
@@ -454,10 +578,10 @@ export function buildWorldTextures(renderer: THREE.WebGLRenderer, world: WorldDa
     size: world.size,
     res,
     invWorld: (res - 1) / (res * world.size),
-    height, normal, albedo, cliff, surf, water,
-    albedoLinear, cliffLinear: cliffLinearOut, lavaGlow, homeRegion,
+    height, normal, albedo, cliff, surf, water, lamp,
+    albedoLinear, cliffLinear: cliffLinearOut, lavaGlow, lampLinear, homeRegion,
     dispose(): void {
-      height.dispose(); normal.dispose(); albedo.dispose(); cliff.dispose(); surf.dispose(); water.dispose();
+      height.dispose(); normal.dispose(); albedo.dispose(); cliff.dispose(); surf.dispose(); water.dispose(); lamp.dispose();
     },
   };
 }

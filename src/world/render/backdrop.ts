@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { makeRng } from '../../core/math';
 import { stylizedMaterial } from '../../render/materials';
 import type { WorldData } from '../api';
+import { TINES } from '../gen/layout';
 import { buildSeaStacks, type SeaStackSpec } from './propgeo';
 
 export class Backdrop {
@@ -50,6 +51,20 @@ export class Backdrop {
         x: Math.sin(bearing) * dist, z: -Math.cos(bearing) * dist, h, r: h * rng.range(1.6, 2.4),
         stretch: rng.range(2.6, 4.5), yaw: bearing + Math.PI / 2 + rng.range(-0.4, 0.4), seed: 400 + i * 13,
       });
+    }
+
+    // The Tines are not alone: more of their kind stand further out, a broken line of dark
+    // pillars leading the eye from the causeway to the open sea.
+    const from = TINES.b;
+    const line: readonly [number, number, number, number][] = [
+      // metres east and south of the second Tine, height, radius
+      [36, 60, 21, 6], [62, 88, 14, 4.6], [86, 124, 27, 7], [8, 96, 11, 4], [128, 150, 9, 3.6], [150, 214, 33, 9],
+    ];
+    for (let k = 0; k < line.length; k++) {
+      const [dx, dz, h, r] = line[k];
+      const x = from.x + dx, z = from.z + dz;
+      if (!outside(x, z, r * 1.4 - 20)) continue;
+      specs.push({ x, z, h, r, stretch: 1, yaw: k * 1.3, seed: 600 + k * 7, tine: true });
     }
 
     this.material = stylizedMaterial({ name: 'Backdrop', vertexColors: true, rim: 0.2 });

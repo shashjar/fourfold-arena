@@ -10,7 +10,7 @@ import type { Quality } from '../../core/settings';
 import type { Environment } from '../../render/environment';
 import type { GameRenderer } from '../../render/renderer';
 import { sharedUniforms } from '../../render/shared';
-import { FLUID_SEA, type IWorldQuery, type WorldData } from '../api';
+import { FLUID_SEA, FluidKind, type FluidSample, type IWorldQuery, type WorldData } from '../api';
 import { BODY_MAX, buildWorldTextures, type WorldTextures } from './heightmap';
 import { Backdrop } from './backdrop';
 import { Buildings } from './buildings';
@@ -44,6 +44,9 @@ export class WorldView {
   private readonly prevHeightMap: THREE.Texture | null;
   private readonly prevInvWorld: number;
   private readonly camPos = new THREE.Vector3();
+  private readonly fluid: FluidSample = { kind: FluidKind.Water, level: 0, depth: 0, bodyId: 0 };
+  private readonly murk = new THREE.Color();
+  private readonly murkLit = new THREE.Color();
   private disposed = false;
 
   constructor(renderer: GameRenderer, env: Environment, world: WorldData, query: IWorldQuery) {
@@ -108,6 +111,35 @@ export class WorldView {
     const cam = this.camPos.setFromMatrixPosition(camera.matrixWorld);
     this.grass.mesh.visible = cam.y - this.query.heightAt(cam.x, cam.z) < 70;
     if (this.grass.mesh.visible) this.grass.update(camera);
+    this.submerge(cam);
+  }
+
+  /**
+   * With the eye under water the world closes in: everything fades, within a few metres,
+   * into the colour of the water it is seen through.
+   *
+   * There is no hook for this in the shared fog, so for the frames the eye is submerged this
+   * swaps the shared fog and sky colours for the water's. The Environment writes all of them
+   * afresh at the start of every frame, so nothing needs restoring when the eye comes up.
+   */
+  private submerge(cam: THREE.Vector3): void {
+    const f = this.query.fluidAt(cam.x, cam.z, this.fluid);
+    if (f === null || f.kind === FluidKind.Lava || cam.y >= f.level - 0.05) return;
+    const su = sharedUniforms;
+    const density = this.water.murk(f.bodyId, this.murk);
+    // Lit by what reaches down from the sky; darker the deeper the eye.
+    const reach = Math.exp(-(f.level - cam.y) * 0.05);
+    const amb = su.uAmbient.value, sun = su.uSunColor.value;
+    const lit = this.murkLit.setRGB(
+      this.murk.r * (amb.r * 1.25 + sun.r * 0.3), this.murk.g * (amb.g * 1.25 + sun.g * 0.3), this.murk.b * (amb.b * 1.25 + sun.b * 0.3),
+    ).multiplyScalar(0.45 + 0.55 * reach);
+    su.uFogDensity.value = Math.max(su.uFogDensity.value, density);
+    su.uFogFalloff.value = 0.0002;
+    su.uHorizon.value.copy(lit);
+    su.uHorizonFar.value.copy(lit);
+    su.uZenith.value.copy(lit).multiplyScalar(1.5);
+    su.uSunGlow.value.multiplyScalar(0.15);
+    su.uMoonGlow.value.multiplyScalar(0.15);
   }
 
   setQuality(q: Quality): void {
