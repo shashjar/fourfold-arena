@@ -1265,7 +1265,8 @@ function telegraphCue(fx: FxCtx, cue: Cue): void {
       fx.vfx.telegraph({ shape: 'circle', pos: cue.pos, radius: Math.max(0.3, cue.scale), duration: dur, color });
       break;
     case 'telegraph.line':
-      fx.vfx.telegraph({ shape: 'line', pos: cue.pos, radius: cue.scale, length: Math.max(0.5, cue.scale), width: 1.6, duration: dur, color, dir: cue.dir });
+      // (narrow and half strength: whoever stands in the lane sees it end-on, where a full-strength band hides the fight)
+      fx.vfx.telegraph({ shape: 'line', pos: cue.pos, radius: cue.scale, length: Math.max(0.5, cue.scale), width: 1.1, duration: dur, color, dir: cue.dir, alpha: 0.4 });
       break;
     case 'telegraph.cone':
       fx.vfx.telegraph({ shape: 'cone', pos: cue.pos, radius: Math.max(0.5, cue.scale), angle: Math.PI / 3, duration: dur, color, dir: cue.dir });

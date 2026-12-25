@@ -64,6 +64,8 @@ export interface TelegraphDef {
   yaw?: number;
   /** Cone/line facing as a direction (XZ used). Overrides `yaw`. */
   dir?: Vec3like;
+  /** Overall strength, 0–1. Default 1. A long lane seen end-on fills the view, so lines are usually drawn weaker. */
+  alpha?: number;
 }
 
 /** Returned by `Vfx.telegraph()`. */
@@ -456,7 +458,7 @@ export class DecalSystem {
       p1 = w * 0.5; unit = len; hx = w * 0.5; hz = len * 0.5; shift = len * 0.5;
     }
     this.write(slot, SHAPE_KIND[def.shape], now, life, 0.05, def.pos.x, def.pos.z, hx, hz, shift, rot,
-      tmpColor.r, tmpColor.g, tmpColor.b, 1, Math.random(), p1, unit, def.duration);
+      tmpColor.r, tmpColor.g, tmpColor.b, def.alpha ?? 1, Math.random(), p1, unit, def.duration);
     return new TelegraphHandle(this, slot, this.gens[slot]);
   }
 
