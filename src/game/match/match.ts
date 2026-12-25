@@ -858,8 +858,28 @@ export class Match {
 
   /** Fraction of the island's day, 0–1 (0 = midnight, 0.5 = noon). */
   dayFraction(): number {
+    const hold = this.env.hold;
+    if (hold !== undefined && hold >= 0) return hold - Math.floor(hold);
     const t = (this.now - this.env.day0) / DAY_SECONDS;
     return t - Math.floor(t);
+  }
+
+  /**
+   * Host: hold the island's clock at a day fraction (0 = midnight), or pass null to let the day run on from
+   * wherever the clock stands. Every client follows.
+   */
+  holdDay(fraction: number | null): void {
+    if (!this.isHost) return;
+    const e = this.env;
+    if (fraction === null) {
+      if (e.hold === undefined || e.hold < 0) return;
+      e.day0 = this.now - DAY_SECONDS * (e.hold - Math.floor(e.hold));
+      e.hold = -1;
+    } else {
+      e.hold = fraction - Math.floor(fraction);
+    }
+    this.session.patchRoom({ env: { ...e } });
+    this.events.emit('env', e);
   }
 
   /** Seconds left in the current phase, or null when it is open-ended. */

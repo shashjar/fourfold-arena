@@ -47,6 +47,9 @@ export class WorldFx {
     this.audio.setMusic(state, { intensity });
   }
 
+  private shownDay = -1;
+  private dayOf: Match | null = null;
+
   /**
    * @param match the room being played, or null on the title screen
    * @param eye   the camera position
@@ -58,7 +61,20 @@ export class WorldFx {
     const now = match ? match.now : this.time;
 
     // ---- clock and tide ----
-    env.timeOfDay = match ? match.dayFraction() : titleDay;
+    // The clock normally creeps; when it is moved by hand (a mode that is played at night) the sky sweeps
+    // to the new hour in a couple of seconds instead of jumping.
+    const day = match ? match.dayFraction() : titleDay;
+    if (this.shownDay < 0 || match !== this.dayOf) {
+      this.shownDay = day;
+      this.dayOf = match;
+    } else {
+      let d = day - this.shownDay;
+      d -= Math.round(d);
+      const step = dt * 0.2;
+      this.shownDay += Math.abs(d) <= step ? d : Math.sign(d) * step;
+      this.shownDay -= Math.floor(this.shownDay);
+    }
+    env.timeOfDay = this.shownDay;
     const sea = this.world.fluidBodies[FLUID_SEA - 1];
     if (sea) sea.offset = TIDE_RANGE * Math.sin((now / TIDE_SECONDS) * Math.PI * 2);
 

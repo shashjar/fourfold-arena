@@ -47,8 +47,11 @@ const CHAIN_WINDOW = 1.4;
 const tA = v3(), tB = v3(), tC = v3();
 const _dir = new THREE.Vector3();
 
-/** How far below the rig's own framing the first-person arms are drawn, metres in camera space. */
+/** How far below the rig's own framing the first-person arms are drawn while fighting, metres in camera space. */
 const FP_DROP = -0.045;
+/** The same at ease: with nothing to do for a few seconds the hands sink and leave the view to the island. */
+const FP_REST = -0.105;
+const FP_EASE_AFTER = 3.5;
 
 export class CombatView implements Stage, BodyAnchors {
   readonly sim: Sim;
@@ -71,6 +74,7 @@ export class CombatView implements Stage, BodyAnchors {
   private readonly entities: EntityViews;
   private readonly guardScreen: GuardScreen;
   private readonly fpState: FpState = createFpState();
+  private fpBusyAt = -1e9;
   private fpDef: FighterDef | null = null;
   private fpSlowUntil = 0;
   private lastYaw = 0;
@@ -155,7 +159,7 @@ export class CombatView implements Stage, BodyAnchors {
     this.fp = new FirstPersonRig(f.def, { material: avatarMaterial });
     this.fpDef = f.def;
     // sit the arms a little lower than the rig's own framing: the middle of the screen belongs to the fight
-    this.fp.group.position.y = FP_DROP;
+    this.fp.group.position.y = FP_REST;
     this.fp.group.updateMatrix();
     this.renderer.fpCamera.add(this.fp.group);
     this.lastYaw = f.body.yaw;
@@ -349,6 +353,15 @@ export class CombatView implements Stage, BodyAnchors {
     s.alive = f.alive;
     fp.setVisible(b.mode !== MoveMode.Burrow);
     fp.update(vdt, s);
+    // hands up while there is something to do with them, down when there is not
+    if (act || f.guarding || this.screen.damage > 0.05 || !f.alive) this.fpBusyAt = this.wall;
+    const drop = this.wall - this.fpBusyAt < FP_EASE_AFTER ? FP_DROP : FP_REST;
+    const y = fp.group.position.y;
+    if (Math.abs(drop - y) > 1e-4) {
+      // quick up, slow down
+      fp.group.position.y = y + (drop - y) * Math.min(1, dt * (drop > y ? 14 : 2.5));
+      fp.group.updateMatrix();
+    }
     const visible = b.mode !== MoveMode.Burrow && f.alive;
     for (let i = 0; i < this.held.length; i++) {
       fp.handPosition(this.heldSide[i], this.held[i].position);

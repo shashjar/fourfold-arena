@@ -59,6 +59,9 @@ export const LANTERN_DEFAULTS: LanternConfig = {
 
 export const DEFENDER_TEAM = 1;
 export const CREATURE_TEAM = 2;
+/** The hour Last Lantern is played at, as a day fraction: deep night, the moon up. */
+const NIGHT = 0.96;
+
 const LANTERN_PROP = 1;
 const MARKER_PROP = 2;
 const LANTERN_RADIUS = 0.55;
@@ -494,6 +497,7 @@ export function createLantern(config: Partial<LanternConfig> = {}): ModeDef {
     exit(m) {
       // the echoes leave with the mode (the room state already belongs to the next mode: touch nothing else)
       if (m.isHost) {
+        m.holdDay(null); // and the night is allowed to end
         for (const p of [...m.session.players.values()]) {
           if (p.isBot && creatureKind(p.fighter)) m.session.removeBot(p.id);
         }
@@ -572,6 +576,7 @@ export function createLantern(config: Partial<LanternConfig> = {}): ModeDef {
     },
 
     hostStart(m) {
+      m.holdDay(NIGHT); // the lantern is defended in the dark, however long it takes
       const h = hostOf(m);
       h.goals.clear();
       h.ids.length = 0; h.kinds.length = 0; h.corpses.length = 0; h.corpseAt.length = 0;

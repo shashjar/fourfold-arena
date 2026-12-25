@@ -105,6 +105,8 @@ export interface EnvState {
   /** Weather that is on its way ('' = none) and when it arrives. */
   next: string;
   nextAt: number;
+  /** A day fraction the clock is held at (Last Lantern keeps the night); absent or negative = the day runs. */
+  hold?: number;
 }
 
 /**
