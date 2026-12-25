@@ -871,7 +871,377 @@ function fallbackLook(id: string): LookDef {
   };
 }
 
-const LOOKS: Record<string, LookDef> = { ines, oskar, ottoline, idris, teo, honoria, miri, tobias, tamsin, ansel, dummy };
+// ---------------------------------------------------------------------------
+// The echoes of Last Lantern (`creature.*`)
+//
+// No faces and no limbs to speak of: each is a rough upright shell of its
+// material round one point of light where a heart would be. Legs, feet and
+// hands are left unmodelled, so the gait and the action poses (which drive the
+// same joints for everyone) only lean, bob, twist and swing the shell. Each is
+// modelled in metres at the height its definition's scale gives it (0.6, 0.85,
+// 1.3 and 1.9 of a person) and scaled once if that ever changes.
+// ---------------------------------------------------------------------------
+
+/** Deterministic 0–1 noise for broken edges. */
+const crN = (n: number): number => {
+  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return s - Math.floor(s);
+};
+
+type CrProfile = readonly (readonly [number, number])[];
+
+/** Piecewise-linear profile through (height, value) pairs. */
+function crAt(pts: CrProfile, y: number): number {
+  if (y <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) {
+    if (y <= pts[i][0]) {
+      const a = pts[i - 1], b = pts[i];
+      return a[1] + ((b[1] - a[1]) * (y - a[0])) / (b[0] - a[0]);
+    }
+  }
+  return pts[pts.length - 1][1];
+}
+
+/** Every posed figure is given a pair of hands; these are too small to see. */
+const crNoHands = (col: number): [HandStyle, HandStyle] => [{ scale: 0.02, palm: col, fingers: col }, { scale: 0.02, palm: col, fingers: col }];
+
+interface CrBandOpts {
+  /** How far a plate may sit in or out of the ring (fraction of the radius). */
+  jit?: number;
+  /** Angles the ring covers (default: all the way round from a seeded start). */
+  from?: number;
+  to?: number;
+  /** Radians per facet (default 0.5: rocky; smaller is rounder). */
+  facet?: number;
+  /** Depth relative to width. */
+  depth?: number;
+  m?: THREE.Matrix4;
+  lo?: number;
+  hi?: number;
+}
+
+/**
+ * A ring of broken plates between two heights. The gaps between the plates are
+ * the cracks: whatever glows inside shows through them.
+ */
+function crBand(g: Geo, y0: number, r0: number, y1: number, r1: number, n: number, gap: number, seed: number, colA: number, colB: number, o: CrBandOpts = {}): void {
+  const from = o.from ?? crN(seed * 1.31) * 2, to = o.to ?? from + PI * 2;
+  const span = (to - from) / n;
+  const jit = o.jit ?? 0.06, dz = o.depth ?? 1, facet = o.facet ?? 0.5;
+  for (let i = 0; i < n; i++) {
+    const h = seed * 17.3 + i * 3.7;
+    const a0 = from + i * span + gap * (0.12 + 0.95 * crN(h) * crN(h));
+    const a1 = from + (i + 1) * span - gap * (0.12 + 0.95 * crN(h + 1) * crN(h + 1));
+    const k = 1 + (crN(h + 2) - 0.5) * 2 * jit;
+    const kt = k + (crN(h + 3) - 0.5) * jit;
+    const lift = (crN(h + 4) - 0.5) * jit * (y1 - y0);
+    g.c(mixHex(colA, colB, crN(h + 5))).shade(o.lo ?? 0.78, o.hi ?? 1.05)
+      .wall(a0, a1, Math.max(1, Math.round((a1 - a0) / facet)), y0 + lift, r0 * k, r0 * k * dz, y1 + lift, r1 * kt, r1 * kt * dz, o.m);
+  }
+}
+
+type CrRow = readonly [y0: number, y1: number, plates: number, gap: number];
+
+/** Rows of crust following a radius profile, modelled into a joint that sits `jy` above the ground. */
+function crShell(g: Geo, jy: number, rows: readonly CrRow[], prof: CrProfile, seed: number, colA: number, colB: number, o: CrBandOpts = {}): void {
+  for (let i = 0; i < rows.length; i++) {
+    const [y0, y1, n, gap] = rows[i];
+    crBand(g, y0 - jy, crAt(prof, y0), y1 - jy, crAt(prof, y1), n, gap, seed + i * 31, colA, colB, o);
+  }
+}
+
+/** The glowing body inside a shell: a closed tube following the profile, a little smaller than the crust. */
+function crCore(jy: number, y0: number, y1: number, steps: number, prof: CrProfile, depth: number, inset: number, zOff = 0): Geo {
+  const rings: Ring[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const y = y0 + ((y1 - y0) * i) / steps;
+    const r = Math.max(0.02, crAt(prof, y) - inset);
+    rings.push([y - jy, r, r * depth, 0, zOff]);
+  }
+  return new Geo().shade(1, 1).tube(rings, 8, undefined, { phase: PI / 8 });
+}
+
+/** Scales a part modelled at reference size into its segment. */
+const crPut = (into: Geo, part: Geo, u: number): Geo => into.add(part, xf(0, 0, 0, 0, 0, 0, u));
+
+// ---- Ashmote: a knee-high swirl of ash round a dull ember -------------------
+
+const ASH_PROFILE: CrProfile = [[0.03, 0.05], [0.18, 0.19], [0.32, 0.235], [0.48, 0.18], [0.7, 0.1], [1.03, 0.02]];
+
+/**
+ * One turn of loose ash round the vertical axis: flat flakes leaning outward,
+ * with gaps, from height y0 to y1 (joint space) while the angle runs a0 → a1.
+ */
+function ashTurn(g: Geo, y0: number, y1: number, a0: number, a1: number, r0: number, r1: number, w: number, steps: number, col: number, colEnd: number, seed: number): void {
+  for (let i = 0; i < steps; i++) {
+    if (crN(seed + i * 5.1) < 0.16) continue;
+    const k0 = i / steps, k1 = (i + 0.78 + 0.2 * crN(seed + i * 2.9)) / steps;
+    const aa = a0 + (a1 - a0) * k0, ab = a0 + (a1 - a0) * k1;
+    const ya = y0 + (y1 - y0) * k0, yb = y0 + (y1 - y0) * k1;
+    const ra = (r0 + (r1 - r0) * k0) * (0.9 + 0.2 * crN(seed + i * 7.7)), rb = r0 + (r1 - r0) * k1;
+    const hw = w * (0.35 + 0.3 * crN(seed + i * 1.3));
+    g.c(mixHex(col, colEnd, crN(seed + i * 4.3))).shade(0.8, 1.06).panel([
+      Math.cos(aa) * ra * 0.84, ya - hw, Math.sin(aa) * ra * 0.84,
+      Math.cos(ab) * rb * 0.84, yb - hw, Math.sin(ab) * rb * 0.84,
+      Math.cos(ab) * rb * 1.16, yb + hw, Math.sin(ab) * rb * 1.16,
+      Math.cos(aa) * ra * 1.16, ya + hw, Math.sin(aa) * ra * 1.16,
+    ]);
+  }
+}
+
+const ashmote: LookDef = {
+  // The figure is 1.08 m to the tip of its wisp (that is the volume a blow can hit); the dense swirl is the
+  // lower half. Most of the height is "head" to the rig, which keeps the body joints low inside the swirl.
+  build: { height: 1.08, head: 0.5, headW: 0.06, neck: 0.03, shoulder: 0.03, chestW: 0.12, chestD: 0.12, waistW: 0.16, waistD: 0.16, hipsW: 0.18, hipsD: 0.18, hipX: 0.04, leg: 0.22, arm: 0.5, armR: 0.02, legR: 0.03, hand: 0.3, foot: 0.3 },
+  skin: 0x5a544e,
+  make(ctx) {
+    const { d, seg, c } = ctx;
+    const [ash, pale, ember] = c;
+    const u = d.height / 1.08;
+    const char = dark(ash, 0.45), warm = mixHex(ash, ember, 0.35);
+    const jp = d.pelvisY / u, js = jp + d.pelvisH / u, jc = js + d.spineH / u, jh = d.headY / u;
+    const K = 10.5;
+    const ang = (y: number, arm: number): number => arm * ((PI * 2) / 3) + y * K;
+    // Three turns of ash wound round the axis, cut where the joints are so the swirl bends like a flame.
+    const part = (jy: number, y0: number, y1: number, steps: number, w: number, seed: number, lo: number, hi: number): Geo => {
+      const g = new Geo();
+      for (let a = 0; a < 3; a++) {
+        ashTurn(g, y0 - jy, y1 - jy, ang(y0, a), ang(y1, a), crAt(ASH_PROFILE, y0), crAt(ASH_PROFILE, y1), w, steps, a === 1 ? hi : lo, a === 1 ? lo : mixHex(lo, hi, 0.5), seed + a * 13);
+      }
+      // loose flakes caught between the turns
+      for (let i = 0; i < steps * 2; i++) {
+        const y = y0 + (y1 - y0) * crN(seed + i * 3.1), a = crN(seed + i * 5.3) * PI * 2;
+        const r = crAt(ASH_PROFILE, y) * (0.55 + 0.75 * crN(seed + i * 7.9)), s = 0.016 + 0.022 * crN(seed + i * 1.7);
+        const x = Math.cos(a) * r, z = Math.sin(a) * r, yy = y - jy;
+        g.c(crN(seed + i) < 0.5 ? lo : hi).tri2([x - s, yy - s * 0.6, z + s * 0.4, x + s, yy, z - s * 0.5, x - s * 0.2, yy + s, z + s * 0.3]);
+      }
+      return g;
+    };
+    crPut(seg.pelvis, part(jp, 0.03, 0.18, 5, 0.05, 11, char, ash), u);
+    crPut(seg.pelvis, part(jp, 0.18, 0.33, 5, 0.065, 23, ash, mixHex(ash, pale, 0.5)), u);
+    crPut(seg.spine, part(js, 0.31, 0.42, 4, 0.06, 37, ash, pale), u);
+    crPut(seg.chest, part(jc, 0.4, 0.55, 4, 0.055, 51, mixHex(ash, pale, 0.4), pale), u);
+    crPut(seg.head, part(jh, 0.53, 0.78, 5, 0.045, 67, mixHex(ash, pale, 0.5), pale), u);
+    crPut(seg.head, part(jh, 0.78, 1.03, 4, 0.03, 83, pale, light(pale, 0.3)), u);
+    // A bed of dead cinders under the ember, and the warm side of the nearest flakes.
+    const bed = new Geo();
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * PI * 2 + 0.4;
+      bed.c(i % 2 ? char : warm).shade(0.8, 1.05).ball(0.035, 0.028, 0.035, xf(Math.cos(a) * 0.07, 0.27 - jp + (i % 2) * 0.015, Math.sin(a) * 0.07, a, a * 2, 0), 4, 2);
+    }
+    crPut(seg.pelvis, bed, u);
+    // The heart: a dull ember.
+    const heart = new Geo().ball(0.07, 0.062, 0.07, xf(0, 0.31 - jp, 0, 0.3, 0.5, 0), 5, 3);
+    ctx.glows.push({ joint: 'pelvis', geo: crPut(new Geo(), heart, u), color: ember, intensity: 1.35 });
+    // Two loose tongues of ash where arms would be: tucked into the swirl at rest, they dart out with a peck.
+    for (const k of ['L', 'R'] as const) {
+      const up = new Geo(), fo = new Geo();
+      const lu = d.upper / u, lf = d.fore / u;
+      for (let i = 0; i < 3; i++) {
+        const y0 = (-lu * i) / 3, y1 = (-lu * (i + 0.8)) / 3, w = 0.022 + 0.008 * i;
+        up.c(i % 2 ? pale : ash).shade(0.85, 1.05).panel([-w, y0, 0.01 * i, w, y0, -0.01, w * 0.7, y1, 0.012, -w * 0.7, y1, -0.012]);
+        const z0 = (-lf * i) / 3, z1 = (-lf * (i + 0.85)) / 3, v = 0.03 - 0.007 * i;
+        fo.c(i % 2 ? ash : pale).shade(0.85, 1.05).panel([-v, z0, -0.01, v, z0, 0.012, v * 0.6, z1, -0.012, -v * 0.6, z1, 0.01]);
+        fo.c(pale).tri2([0, z0 - 0.02, -v, 0, z0 - 0.02, v, 0.01, z1, 0]);
+      }
+      crPut(seg[`upper${k}`], up, u);
+      crPut(seg[`fore${k}`], fo, u);
+    }
+    // Ash coming off the top and the back: it streams behind when the mote moves.
+    ctx.strips.push(
+      { joint: 'head', a: [-0.022 * u, 0.3 * u, 0.02 * u], b: [0.022 * u, 0.3 * u, 0.02 * u], dir: [0, 0.85, 0.5], len: 0.24 * u, nodes: 4, widthEnd: 0.15, color: pale, colorEnd: ash, stiff: 0.8, collide: 0 },
+      { joint: 'chest', a: [-0.03 * u, 0.05 * u, 0.13 * u], b: [0.03 * u, 0.05 * u, 0.13 * u], dir: [0, 0.3, 0.95], len: 0.3 * u, nodes: 4, widthEnd: 0.15, color: ash, colorEnd: pale, stiff: 0.6, collide: 0 },
+      { joint: 'pelvis', a: [0.1 * u, -0.05 * u, 0.1 * u], b: [0.14 * u, -0.02 * u, 0.06 * u], dir: [0.3, 0.1, 0.95], len: 0.26 * u, nodes: 3, widthEnd: 0.15, color: char, colorEnd: ash, stiff: 0.5, collide: 0 },
+    );
+    ctx.hands = crNoHands(ash);
+  },
+};
+
+// ---- Brinecough: a waist-high crust of salt with the sea still in it --------
+
+const BRINE_PROFILE: CrProfile = [[0, 0.52], [0.1, 0.45], [0.3, 0.43], [0.5, 0.4], [0.66, 0.34], [0.84, 0.35], [1.0, 0.3], [1.17, 0.21], [1.3, 0.15]];
+
+const brinecough: LookDef = {
+  build: { height: 1.53, head: 0.3, headW: 0.14, neck: 0.03, shoulder: 0.2, chestW: 0.3, chestD: 0.27, waistW: 0.36, waistD: 0.33, hipsW: 0.42, hipsD: 0.4, hipX: 0.1, leg: 0.2, arm: 0.3, armR: 0.05, legR: 0.08, hand: 0.3, foot: 0.3 },
+  skin: 0xcfd8d6,
+  make(ctx) {
+    const { d, seg, c } = ctx;
+    const [salt, sea, glint] = c;
+    const u = d.height / 1.53;
+    const jp = d.pelvisY / u, js = jp + d.pelvisH / u, jc = js + d.spineH / u, jh = d.headY / u;
+    const grey = mixHex(salt, 0x8d9b98, 0.55), stain = mixHex(salt, sea, 0.4);
+    const o: CrBandOpts = { depth: 0.92, jit: 0.11 };
+    const pel = new Geo(), spi = new Geo(), che = new Geo(), hed = new Geo();
+    // A drift of spilled salt it stands in, then the crust in rows of plates.
+    pel.c(mixHex(salt, grey, 0.4)).shade(0.9, 1).tube([[-jp, 0.6, 0.56], [-jp + 0.03, 0.5, 0.47]], 9, undefined, { phase: 0.3 });
+    crShell(pel, jp, [[0.01, 0.17, 6, 0.12], [0.15, 0.37, 5, 0.2], [0.34, 0.55, 4, 0.22]], BRINE_PROFILE, 3, salt, grey, o);
+    crShell(spi, js, [[0.52, 0.68, 4, 0.24], [0.65, 0.8, 5, 0.18]], BRINE_PROFILE, 5, salt, stain, o);
+    // The chest is split down the front so the heart shows.
+    crShell(che, jc, [[0.77, 0.99, 4, 0.2]], BRINE_PROFILE, 7, salt, grey, { ...o, from: -PI / 2 + 0.26, to: PI * 1.5 - 0.26 });
+    crShell(che, jc, [[0.96, 1.19, 3, 0.24]], BRINE_PROFILE, 9, salt, stain, o);
+    // The throat: a collar of crust round a vent, tipped forward, crowned with crystals.
+    const tip = xf(0, 0, -0.03, -0.3, 0, 0);
+    crBand(hed, -0.04, 0.215, 0.1, 0.15, 5, 0.2, 13, salt, grey, { depth: 0.95, jit: 0.08, m: tip });
+    hed.c(dark(sea, 0.45)).shade(1, 1).tube([[0.0, 0.17, 0.16], [0.02, 0.13, 0.12]], 7, tip);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * PI * 2 + 0.5, r = 0.17, h = 0.1 + 0.13 * crN(i * 3.3 + 1), w = 0.035 + 0.02 * crN(i * 5.1);
+      if (Math.sin(a) < -0.75) continue; // the vent stays clear in front
+      hed.c(i % 2 ? light(salt, 0.5) : salt).shade(0.82, 1.1).tube([[0, w, w], [h * 0.55, w * 0.8, w * 0.8], [h, 0, 0]], 4, xf(Math.cos(a) * r, 0.05, Math.sin(a) * r - 0.02, Math.sin(a) * 0.5 - 0.25, 0, -Math.cos(a) * 0.5));
+    }
+    // Crystals where the plates have burst.
+    const spike = (g: Geo, jy: number, y: number, a: number, h: number, w: number): void => {
+      const r = crAt(BRINE_PROFILE, y) * 0.96;
+      g.c(light(salt, 0.45)).shade(0.8, 1.1).tube([[0, w, w], [h, 0, 0]], 4, xf(Math.cos(a) * r, y - jy, Math.sin(a) * r * 0.92, Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9));
+    };
+    spike(che, jc, 1.08, 0.5, 0.2, 0.05); spike(che, jc, 1.0, 2.5, 0.16, 0.045); spike(che, jc, 1.12, 3.9, 0.18, 0.045);
+    spike(spi, js, 0.72, 1.4, 0.15, 0.05); spike(spi, js, 0.62, 3.3, 0.13, 0.045);
+    spike(pel, jp, 0.4, 0.2, 0.14, 0.05); spike(pel, jp, 0.3, 2.2, 0.16, 0.055); spike(pel, jp, 0.22, 4.4, 0.13, 0.05);
+    crPut(seg.pelvis, pel, u); crPut(seg.spine, spi, u); crPut(seg.chest, che, u); crPut(seg.head, hed, u);
+    // The sea inside, seen through every crack, and the cold glint where a heart would be.
+    ctx.glows.push(
+      { joint: 'pelvis', geo: crPut(new Geo(), crCore(jp, 0.03, 0.66, 5, BRINE_PROFILE, 0.92, 0.05), u), color: sea, intensity: 0.7 },
+      { joint: 'chest', geo: crPut(new Geo(), crCore(jc, 0.62, 1.2, 5, BRINE_PROFILE, 0.92, 0.05), u), color: sea, intensity: 0.7 },
+      { joint: 'chest', geo: crPut(new Geo(), new Geo().ball(0.065, 0.075, 0.05, xf(0, 0.88 - jc, -crAt(BRINE_PROFILE, 0.88) * 0.92 + 0.045, 0, 0.4, 0), 5, 3), u), color: glint, intensity: 1.9 },
+    );
+    ctx.hands = crNoHands(salt);
+  },
+};
+
+// ---- Slagback: a pour of slag that got up ------------------------------------
+
+const SLAG_PROFILE: CrProfile = [[0, 0.68], [0.3, 0.52], [0.7, 0.45], [1.05, 0.49], [1.45, 0.57], [1.75, 0.63], [2.0, 0.6], [2.2, 0.42], [2.34, 0.12]];
+
+const slagback: LookDef = {
+  build: { height: 2.34, head: 0.2, headW: 0.2, neck: 0.02, shoulder: 0.66, chestW: 0.6, chestD: 0.52, waistW: 0.48, waistD: 0.44, hipsW: 0.5, hipsD: 0.46, hipX: 0.2, leg: 0.3, arm: 0.42, armR: 0.17, legR: 0.2, hand: 0.3, foot: 0.3 },
+  skin: 0x3b3432,
+  make(ctx) {
+    const { d, seg, c } = ctx;
+    const [slag, rust, molten] = c;
+    const u = d.height / 2.34;
+    const jp = d.pelvisY / u, js = jp + d.pelvisH / u, jc = js + d.spineH / u;
+    const black = dark(slag, 0.55), brown = mixHex(slag, rust, 0.22);
+    const o: CrBandOpts = { depth: 0.88, jit: 0.085, lo: 0.6, hi: 1.25 };
+    const back = (z: number): CrBandOpts => ({ ...o, m: xf(0, 0, z) });
+    const pel = new Geo(), spi = new Geo(), che = new Geo();
+    // It stands in its own spill; the trunk narrows above it and the back broadens into a hump.
+    pel.c(black).shade(0.85, 1).tube([[-jp, 0.82, 0.74], [-jp + 0.05, 0.7, 0.63]], 9, undefined, { phase: 0.2 });
+    crShell(pel, jp, [[0.02, 0.3, 6, 0.12], [0.28, 0.52, 4, 0.14], [0.5, 0.78, 5, 0.12], [0.76, 1.06, 4, 0.14]], SLAG_PROFILE, 2, black, brown, o);
+    crShell(spi, js, [[1.01, 1.24, 4, 0.14], [1.22, 1.47, 5, 0.12]], SLAG_PROFILE, 4, black, brown, o);
+    crShell(che, jc, [[1.42, 1.72, 4, 0.12]], SLAG_PROFILE, 6, black, brown, { ...o, from: -PI / 2 + 0.2, to: PI * 1.5 - 0.2 });
+    crShell(che, jc, [[1.7, 2.0, 5, 0.12]], SLAG_PROFILE, 8, black, brown, o);
+    crShell(che, jc, [[1.98, 2.2, 5, 0.1]], SLAG_PROFILE, 10, black, slag, back(0.07));
+    crShell(che, jc, [[2.18, 2.34, 4, 0.12]], SLAG_PROFILE, 12, black, slag, back(0.13));
+    // Clinker ridges along the hump.
+    for (let i = 0; i < 5; i++) {
+      const a = PI / 2 + (i - 2) * 0.42, y = 2.02 - Math.abs(i - 2) * 0.12, r = crAt(SLAG_PROFILE, y) * 0.9;
+      che.c(i % 2 ? brown : black).shade(0.75, 1.1).tube([[0, 0.1, 0.07], [0.16 + 0.05 * (i % 2), 0.02, 0.02]], 4, xf(Math.cos(a) * r, y - jc, Math.sin(a) * r * 0.88 + 0.08, 0.5, -a + PI / 2, 0));
+    }
+    crPut(seg.pelvis, pel, u); crPut(seg.spine, spi, u); crPut(seg.chest, che, u);
+    // Arms fused into two clubs: a slab from the shoulder, a clinker fist with no hand in it.
+    for (const k of ['L', 'R'] as const) {
+      const up = new Geo(), fo = new Geo();
+      const lu = d.upper / u, lf = d.fore / u;
+      up.c(black).shade(0.6, 1.25).tube([[0.17, 0.1, 0.1], [0.07, 0.235, 0.215], [-lu * 0.3, 0.245, 0.225], [-lu * 0.72, 0.2, 0.19], [-lu + 0.07, 0.14, 0.14]], 6, undefined, { phase: PI / 6 });
+      up.c(slag).shade(0.7, 1.2).ball(0.22, 0.14, 0.2, xf(0.05, 0.1, 0.03, 0.2, 0.3, -0.3), 5, 3);
+      fo.c(black).shade(0.6, 1.25).tube([[-0.06, 0.12, 0.12], [-lf * 0.45, 0.19, 0.18], [-lf, 0.235, 0.225], [-lf - 0.2, 0.265, 0.25], [-lf - 0.33, 0.2, 0.2], [-lf - 0.37, 0.07, 0.07]], 6, undefined, { phase: PI / 6 });
+      fo.c(brown).shade(0.9, 1.05).tube([[-lf * 0.8, 0.228, 0.218], [-lf * 0.93, 0.243, 0.233]], 6, undefined, { phase: PI / 6, capB: false, capT: false });
+      fo.c(brown).shade(0.8, 1.05).ball(0.1, 0.08, 0.1, xf(0.17, -lf - 0.14, -0.1, 0.4, 0, 0.3), 4, 2).ball(0.09, 0.07, 0.09, xf(-0.15, -lf - 0.2, 0.12, 0, 0.5, 0), 4, 2);
+      crPut(seg[`upper${k}`], up, u);
+      crPut(seg[`fore${k}`], fo, u);
+      // molten where the two pieces meet
+      ctx.glows.push({ joint: `fore${k}`, geo: crPut(new Geo(), new Geo().ball(0.125, 0.1, 0.125, xf(0, 0.01, 0), 5, 3), u), color: molten, intensity: 1.05 });
+    }
+    // The slow glow under the slag, and the heart behind the split in the chest.
+    ctx.glows.push(
+      { joint: 'pelvis', geo: crPut(new Geo(), crCore(jp, 0.03, 1.1, 6, SLAG_PROFILE, 0.88, 0.055), u), color: molten, intensity: 0.95 },
+      { joint: 'spine', geo: crPut(new Geo(), crCore(js, 0.98, 1.5, 4, SLAG_PROFILE, 0.88, 0.055), u), color: molten, intensity: 0.95 },
+      { joint: 'chest', geo: crPut(new Geo(), crCore(jc, 1.4, 2.26, 6, SLAG_PROFILE, 0.88, 0.06, 0.05), u), color: molten, intensity: 0.95 },
+      { joint: 'chest', geo: crPut(new Geo(), new Geo().ball(0.13, 0.15, 0.09, xf(0, 1.6 - jc, -crAt(SLAG_PROFILE, 1.6) * 0.88 + 0.07, 0, 0, 0), 5, 3), u), color: light(molten, 0.4), intensity: 2.3 },
+    );
+    ctx.hands = crNoHands(slag);
+  },
+};
+
+// ---- The Unrung: a cracked bell walking on its own rim -----------------------
+
+const BELL_PROFILE: CrProfile = [[0, 1.03], [0.1, 1.0], [0.34, 0.85], [0.72, 0.735], [1.3, 0.67], [1.9, 0.63], [2.36, 0.585], [2.63, 0.5], [2.83, 0.36], [2.94, 0.22]];
+
+const unrung: LookDef = {
+  // A bell 3 m tall under the stump of its yoke. Nearly all of the figure is "head" as far as the rig is
+  // concerned: that puts the pelvis, spine and chest joints close to the ground, so every lean in a pose tips
+  // the whole bell about its rim instead of folding it in the middle.
+  build: { height: 3.42, head: 2.4, headW: 0.5, neck: 0.02, shoulder: 0.5, chestW: 0.7, chestD: 0.7, waistW: 0.7, waistD: 0.7, hipsW: 0.7, hipsD: 0.7, hipX: 0.3, leg: 0.12, arm: 0.2, armR: 0.1, legR: 0.1, hand: 0.3, foot: 0.3 },
+  skin: 0x2e3138,
+  make(ctx) {
+    const { d, seg, c } = ctx;
+    const [iron, blue, stat] = c;
+    const u = d.height / 3.42;
+    const jy = (d.pelvisY + d.pelvisH + d.spineH) / u;
+    const steel = mixHex(iron, blue, 0.38), plate = mixHex(iron, blue, 0.16), slag = mixHex(iron, 0x3a2c28, 0.7), rust = mixHex(0x8a4a2a, iron, 0.6);
+    const timber = mixHex(WOOD, iron, 0.55), rope = mixHex(0x9a8560, iron, 0.25);
+    const bell = new Geo();
+    // The breach: front and a little to its left, widest at the waist. Hairline cracks everywhere else.
+    const B = -PI / 2 - 0.55;
+    const rows: readonly (readonly [number, number, number, number])[] = [
+      // y0, y1, half-width of the breach, plates
+      [0.0, 0.1, 0.05, 4], [0.1, 0.34, 0.07, 4], [0.34, 0.72, 0.16, 3], [0.72, 1.3, 0.33, 3], [1.3, 1.9, 0.42, 3], [1.9, 2.36, 0.25, 3], [2.36, 2.63, 0.08, 4], [2.63, 2.83, 0.04, 3], [2.83, 2.94, 0.03, 3],
+    ];
+    for (let i = 0; i < rows.length; i++) {
+      const [y0, y1, hw, n] = rows[i];
+      crBand(bell, y0 - jy, crAt(BELL_PROFILE, y0), y1 - jy, crAt(BELL_PROFILE, y1), n, 0.028, 40 + i * 7, iron, plate, { from: B + hw, to: B + PI * 2 - hw, jit: 0.006, facet: 0.3, lo: 0.72, hi: 1.12 });
+    }
+    // The lip is thicker, with a bite out of it at the back; two cast lines round the waist and the shoulder.
+    crBand(bell, -jy, 1.06, 0.11 - jy, 1.03, 3, 0.03, 91, steel, blue, { from: PI / 2 - 0.3, to: PI / 2 - 0.3 + PI * 2 - 0.55, jit: 0.004, facet: 0.3, lo: 0.8, hi: 1.1 });
+    for (const y of [1.02, 2.3]) {
+      const hw = y < 2 ? 0.38 : 0.2;
+      crBand(bell, y - jy, crAt(BELL_PROFILE, y) + 0.02, y + 0.06 - jy, crAt(BELL_PROFILE, y + 0.06) + 0.02, 3, 0.03, 97 + y, steel, blue, { from: B + hw, to: B + PI * 2 - hw, jit: 0.003, facet: 0.3, lo: 0.9, hi: 1.1 });
+    }
+    // Slag frozen in a scab round the breach, and pooled on the lip under it.
+    for (let i = 1; i < rows.length - 2; i++) {
+      const [y0, y1, hw] = rows[i];
+      for (const sgn of [-1, 1]) {
+        const w = 0.1 + 0.2 * crN(i * 5.3 + sgn), e0 = B + sgn * (hw - 0.015), e1 = B + sgn * (hw + w);
+        const lift = (crN(i * 2.7 + sgn * 3) - 0.5) * 0.08;
+        bell.c(crN(i * 9.1 + sgn) < 0.3 ? rust : slag).shade(0.65, 1.15)
+          .wall(Math.min(e0, e1), Math.max(e0, e1), 1, y0 - jy + lift, crAt(BELL_PROFILE, y0) + 0.03, crAt(BELL_PROFILE, y0) + 0.03, y1 - jy + lift - 0.03, crAt(BELL_PROFILE, y1) + 0.035, crAt(BELL_PROFILE, y1) + 0.035);
+      }
+    }
+    for (const [da, sz] of [[0.02, 0.2], [0.3, 0.14], [-0.26, 0.15]] as const) {
+      bell.c(slag).shade(0.65, 1.15).ball(sz, sz * 0.45, sz * 0.7, xf(Math.cos(B + da) * 1.04, 0.07 - jy, Math.sin(B + da) * 1.04, 0, -(B + da) + PI / 2, 0), 5, 3);
+    }
+    // Crown: the cap, the cannons it was to hang by, and what is left of the yoke.
+    bell.c(steel).shade(0.8, 1.1).tube([[2.93 - jy, 0.24, 0.24], [3.0 - jy, 0.19, 0.19]], 8, undefined, { phase: PI / 8 });
+    for (const ry of [0.3, 0.3 + PI / 2]) bell.c(iron).shade(0.8, 1.15).torus(0.17, 0.05, 8, 4, xf(0, 3.0 - jy, 0, 0, ry, PI / 2));
+    bell.c(timber).shade(0.78, 1.08).box(1.34, 0.2, 0.24, xf(0.16, 3.22 - jy, 0, 0, 0.3, 0.05));
+    bell.c(dark(timber, 0.7)).shade(0.9, 1).box(0.2, 0.26, 0.2, xf(-0.52, 3.2 - jy, -0.16, 0.2, 0.3, 0.5), 0.5, 0.6);
+    for (const x of [-0.2, 0.42]) bell.c(steel).shade(0.9, 1.1).box(0.09, 0.225, 0.265, xf(x + 0.16, 3.22 - jy, x * -0.3, 0, 0.3, 0.05));
+    bell.c(iron).shade(0.9, 1.1).box(0.1, 0.18, 0.1, xf(0.1, 3.33 - jy, 0, 0, 0.6, 0));
+    crPut(seg.chest, bell, u);
+    // Inside: a faint lining of static that lights every crack, and the knot of it where a clapper should hang.
+    // (Only the far wall is lined, so the breach opens on a dim inside and not on a patch of light.)
+    const lining = new Geo();
+    const ly = [0.03, 0.34, 0.72, 1.3, 1.9, 2.36, 2.63, 2.8];
+    for (let i = 0; i < ly.length - 1; i++) {
+      const r0 = crAt(BELL_PROFILE, ly[i]) - 0.035, r1 = crAt(BELL_PROFILE, ly[i + 1]) - 0.035;
+      lining.wall(B + 1.15, B + PI * 2 - 1.15, 8, ly[i] - jy, r0, r0, ly[i + 1] - jy, r1, r1);
+    }
+    ctx.glows.push({ joint: 'chest', geo: crPut(new Geo(), lining, u), color: mixHex(stat, iron, 0.6), intensity: 0.4 });
+    const knot = new Geo();
+    knot.ball(0.14, 0.17, 0.14, xf(0, 1.36 - jy, 0, 0.2, 0.4, 0), 5, 3);
+    for (let i = 0; i < 6; i++) {
+      const l = 0.26 + 0.2 * crN(i * 3.1 + 2);
+      knot.tube([[-l, 0, 0], [-l * 0.2, 0.035, 0.035], [l * 0.3, 0.03, 0.03], [l, 0, 0]], 4, xf(0, 1.36 - jy, 0, crN(i * 7.7) * PI, crN(i * 5.3) * PI * 2, crN(i * 1.9) * PI));
+    }
+    ctx.glows.push({ joint: 'chest', geo: crPut(new Geo(), knot, u), color: stat, intensity: 2.2 });
+    // The rope nobody pulled, still tied to the long end of the yoke.
+    const fray = new Geo();
+    fray.c(rope).shade(0.8, 1).tube([[-0.2 * u, 0.02 * u, 0.02 * u], [-0.1 * u, 0.06 * u, 0.06 * u], [-0.03 * u, 0.045 * u, 0.045 * u], [0, 0.03 * u, 0.03 * u]], 5);
+    ctx.strips.push({ joint: 'chest', a: [0.78 * u, (3.14 - jy) * u, -0.25 * u], b: [0.88 * u, (3.14 - jy) * u, -0.19 * u], dir: [0.04, -1, 0], len: 1.5 * u, nodes: 6, widthEnd: 0.9, color: rope, colorEnd: dark(rope, 0.75), stiff: 0.05, collide: 0, weight: fray });
+    ctx.hands = crNoHands(iron);
+  },
+};
+
+const LOOKS: Record<string, LookDef> = { ines, oskar, ottoline, idris, teo, honoria, miri, tobias, tamsin, ansel, dummy, ashmote, brinecough, slagback, unrung };
 const ALIASES: Record<string, string> = { nan: 'ottoline', brask: 'ottoline', keystone: 'ottoline' };
 
 /** Canonical look key for a fighter id ('fallback' for unknown ids). */

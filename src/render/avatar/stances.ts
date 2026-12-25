@@ -37,6 +37,11 @@ const INFO: Record<string, StanceInfo> = {
   tamsin: { breath: 3.2, depth: 0.9, open: OPEN },
   ansel: { breath: 7, depth: 0.5, open: OPEN },
   dummy: { breath: 1e9, depth: 0, open: OPEN },
+  // The echoes of Last Lantern: no hands to open, so every hand shape is a fist too small to see.
+  ashmote: { breath: 1.3, depth: 0.5, open: FIST },
+  brinecough: { breath: 3.1, depth: 1.8, open: FIST },
+  slagback: { breath: 6.5, depth: 1.6, open: FIST },
+  unrung: { breath: 9, depth: 0.5, open: FIST },
   fallback: { breath: 3.8, depth: 1, open: OPEN },
 };
 export const stanceInfo = (key: string): StanceInfo => INFO[key] ?? INFO.fallback;
@@ -188,6 +193,56 @@ export function stance(key: string, p: Pose, t: number): void {
       leg(p, 1, 0, 0, 0);
       break;
     }
+    case 'ashmote': {
+      // A swirl round an ember: it hovers, bobs and turns on the spot. The two tongues of ash it has for arms
+      // stay tucked inside the swirl.
+      const turn = ((t * 2.7 + PI) % (PI * 2)) - PI;
+      pelvis(p, Math.sin(t * 1.7) * 0.06, 0.16 + Math.sin(t * 3.1) * 0.13, Math.cos(t * 1.3) * 0.05, Math.sin(t * 2.3) * 0.07, turn, Math.cos(t * 1.9) * 0.07);
+      spine(p, 0.06 + Math.sin(t * 2.1 + 1) * 0.14, 0, Math.sin(t * 1.6) * 0.16);
+      head(p, Math.sin(t * 2.6 + 2) * 0.22, 0, Math.sin(t * 2.2 + 0.5) * 0.24);
+      for (let s = 0; s < 2; s++) {
+        arm(p, s as 0 | 1, -0.02, -0.5 + Math.sin(t * 3.3 + s * 2) * 0.05, 0.02, 0.4, 0, -1.2, 1.2);
+        hand(p, s as 0 | 1, FIST);
+      }
+      break;
+    }
+    case 'brinecough': {
+      // Squat and wet: it swells and sinks as if breathing through water, and every few seconds it hiccups.
+      const hic = Math.pow(Math.max(0, Math.sin(t * 0.83 + 0.4)), 30);
+      pelvis(p, 0, Math.sin(t * 2) * 0.03 - hic * 0.1, 0, 0, Math.sin(t * 0.5) * 0.06);
+      spine(p, 0.07 + Math.sin(t * 2 + 0.6) * 0.035 - hic * 0.3, Math.sin(t * 0.62) * 0.1, Math.sin(t * 0.9) * 0.02);
+      head(p, Math.sin(t * 2 + 1.3) * 0.1 + hic * 0.5, Math.sin(t * 0.62 + 0.8) * 0.12);
+      for (let s = 0; s < 2; s++) {
+        arm(p, s as 0 | 1, 0, -0.6, 0.05, 0.3, 0, -1.2, 1.2);
+        hand(p, s as 0 | 1, FIST);
+      }
+      break;
+    }
+    case 'slagback': {
+      // Hunched under its own back, the two clubs hanging forward and low; it shifts its weight like cooling stone.
+      const w = Math.sin(t * 0.7);
+      pelvis(p, w * 0.02, -0.04, 0, 0.05, w * 0.04);
+      spine(p, 0.24 + Math.sin(t * 0.96) * 0.015, -w * 0.05, w * 0.02);
+      head(p, -0.1, 0);
+      for (let s = 0; s < 2; s++) {
+        const sw = Math.sin(t * 0.7 + s * PI) * 0.02;
+        arm(p, s as 0 | 1, 0.1, -0.84 + sw, 0.34 + sw, 0.25, 0, -1.25, 1.3);
+        hand(p, s as 0 | 1, FIST);
+      }
+      break;
+    }
+    case 'unrung': {
+      // A bell standing on its rim: it rocks slowly and never quite settles. The lift keeps the low side of
+      // the rim on the ground (the rim is 0.28 of the figure's height from its axis).
+      const roll = Math.sin(t * 0.8) * 0.05, pitch = 0.02 + Math.sin(t * 0.53 + 1) * 0.035;
+      root(p, 0, 0, 0, 0.28 * Math.hypot(Math.sin(roll), Math.sin(pitch)), 0.5);
+      spine(p, pitch, Math.sin(t * 0.31) * 0.05, roll);
+      for (let s = 0; s < 2; s++) {
+        arm(p, s as 0 | 1, 0, -0.6, 0.05, 0.3, 0, -1.2, 1.2);
+        hand(p, s as 0 | 1, FIST);
+      }
+      break;
+    }
     default: {
       // Plain ready stance.
       pelvis(p, 0, -0.06, 0, 0, -0.2);
@@ -293,6 +348,30 @@ export function guard(key: string, p: Pose): void {
       hand(p, 0, OPEN);
       arm(p, 1, 0.1, -0.62, 0.2, 0.6, 0.3, 0, 0);
       hand(p, 1, OPEN);
+      break;
+    case 'ashmote':
+      // Flattens itself against the ground.
+      pelvis(p, 0, -0.45, 0, 0.1);
+      spine(p, 0.45);
+      head(p, 0.5);
+      break;
+    case 'brinecough':
+      // Hunkers into its crust, throat down.
+      spine(p, 0.34);
+      head(p, -0.5);
+      break;
+    case 'slagback':
+      // Both clubs across the split in its chest.
+      spine(p, 0.34);
+      for (let s = 0; s < 2; s++) {
+        arm(p, s, -0.34, -0.2, 0.52, 0.5, 0.6, 0.4, 1.3);
+        hand(p, s, FIST);
+      }
+      break;
+    case 'unrung':
+      // Settles square on its rim and leans away from the blow.
+      root(p, 0, 0, 0, 0.28 * Math.sin(0.08), 0.5);
+      spine(p, -0.08);
       break;
     default:
       spine(p, 0.15);

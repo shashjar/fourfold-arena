@@ -225,7 +225,8 @@ const slagShoulder: AbilityDef = {
     duration: 0.3,
     tick: (sim, f) => {
       if (f.vars.barge) return;
-      if (strikeTarget(sim, f, 2.5, 0.9, BARGE)) f.vars.barge = 1;
+      // named here: a blow struck from a sustain tick is not attributed to the ability by itself
+      if (strikeTarget(sim, f, 2.5, 0.9, BARGE, { ability: 'creature.slagback.shoulder' })) f.vars.barge = 1;
     },
   },
   ai: { role: 'gapclose', range: [4, 9] },
