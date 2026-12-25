@@ -17,7 +17,7 @@ import { stylizedMaterial } from '../../materials';
 import { RENDER_ORDER } from '../../shared';
 import { PARTICLE_PRESETS, ensureMask, type EffectParams, type MeshEffectHandle, type ParticleDef, type ParticleEmitter, type RibbonHandle } from '../../vfx';
 import {
-  skinAction, skinConstruct, skinCue, skinHit, skinProjectile, skinZone,
+  skinAction, skinConstruct, skinCue, skinHit, skinOwnsGuard, skinProjectile, skinStart, skinZone,
   type ActionEvent, type ActionView, type ConstructView, type EntityView, type FxCtx,
 } from '../api';
 import { UP, chunks, fitToEye, flashAt, puff, ring, seeded, setV, sfx, sfxLoop, stamp } from '../util';
@@ -1225,6 +1225,8 @@ function watch(fx: FxCtx): void {
     console.warn('[ottoline skin] guard watcher not installed', err);
   }
 }
+skinStart(watch);
+skinOwnsGuard('ottoline');
 
 // ---------------------------------------------------------------------------
 // The stomp: every cast of hers starts here

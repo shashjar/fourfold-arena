@@ -20,7 +20,7 @@ import type { Sim } from '../../sim/sim';
 import { HitFlag, Status, TUNING, type Fighter, type FighterDef, type HitResult, type SimEvents } from '../../sim/types';
 import { FirstPersonRig, createFpState, type FpState } from '../avatar';
 import type { GameRenderer } from '../renderer';
-import { actionSkin, cueSkin, hitSkin } from '../skins/api';
+import { actionSkin, cueSkin, hitSkin, runSkinStarts } from '../skins/api';
 import { installChemSkins } from '../skins/chem';
 import { disposeDefaultSkins, installDefaultSkins } from '../skins/defaults';
 import { PALETTE, SIGNAL, UP, fitToEye, flashAt, impactSound, puff, ring, setEye, setV, sfx, vfxElement, weightScale } from '../skins/util';
@@ -112,6 +112,7 @@ export class CombatView implements Stage, BodyAnchors {
       this.vfx.onShake = (strength, pos) => this.fx.shake(strength, pos);
       this.ownShake = true;
     }
+    runSkinStarts(this.fx);
 
     const ev = this.sim.events;
     this.offs.push(

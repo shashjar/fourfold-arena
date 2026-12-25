@@ -148,6 +148,24 @@ export const skinAction = (abilityId: string, skin: ActionSkin): void => put(act
 /** Keyed by AbilityDef.id (HitResult.ability). */
 export const skinHit = (abilityId: string, skin: HitSkin): void => put(hits, abilityId, skin, 'hit');
 
+const starts: ((fx: FxCtx) => void)[] = [];
+/**
+ * Runs once for each new view of a simulation, before anything is drawn: the place for a skin to subscribe to the
+ * simulation events that have no skin of their own (a guard held up, a passive).
+ */
+export const skinStart = (fn: (fx: FxCtx) => void): void => { starts.push(fn); };
+/** Called by the presentation core when a view is made. A start that throws is reported and skipped. */
+export function runSkinStarts(fx: FxCtx): void {
+  for (const fn of starts) {
+    try { fn(fx); } catch (err) { console.warn('[skins] a start hook failed', err); }
+  }
+}
+
+const ownGuards = new Set<string>();
+/** This fighter's skin draws its own guard (keyed by FighterDef.id): the generic guard shape is left out for it. */
+export const skinOwnsGuard = (fighterId: string): void => { ownGuards.add(fighterId); };
+export const hasOwnGuard = (fighterId: string): boolean => ownGuards.has(fighterId);
+
 /** Installed once by the presentation core. */
 export function setSkinFallbacks(f: SkinFallbacks): void { fallbacks = f; }
 

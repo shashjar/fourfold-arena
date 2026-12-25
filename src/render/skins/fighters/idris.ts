@@ -15,7 +15,7 @@ import { v3, type Vec3 } from '../../../core/math';
 import type { Projectile, RemoveReason, Zone } from '../../../sim/types';
 import { RENDER_ORDER } from '../../shared';
 import { PARTICLE_PRESETS, ensureMask, type EffectParams, type MeshEffectHandle, type ParticleDef, type ParticleEmitter, type RibbonHandle } from '../../vfx';
-import { skinAction, skinCue, skinHit, skinProjectile, skinZone, type ActionEvent, type ActionView, type EntityView, type FxCtx } from '../api';
+import { skinAction, skinCue, skinHit, skinOwnsGuard, skinProjectile, skinStart, skinZone, type ActionEvent, type ActionView, type EntityView, type FxCtx } from '../api';
 import { UP, chunks, fitToEye, flashAt, puff, ring, setV, sfx, sfxLoop, stamp } from '../util';
 
 // ---------------------------------------------------------------------------
@@ -288,6 +288,8 @@ function watch(fx: FxCtx): void {
     console.warn('[idris skin] guard watcher not installed', err);
   }
 }
+skinStart(watch);
+skinOwnsGuard('idris');
 
 skinCue('idris.veil', (fx, cue) => {
   watch(fx);

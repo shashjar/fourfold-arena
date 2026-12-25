@@ -10,7 +10,7 @@ import type { Sim } from '../../sim/sim';
 import { Status, type AbilityDef, type ElementId, type Fighter, type FighterDef } from '../../sim/types';
 import { Avatar, FirstPersonRig, Nameplate, createAvatarState, statusBits, type AvatarState, type MaterialFactory } from '../avatar';
 import { stylizedMaterial } from '../materials';
-import type { ActionView } from '../skins/api';
+import { hasOwnGuard, type ActionView } from '../skins/api';
 import { SIGNAL, setV, sfxLoop } from '../skins/util';
 import type { ParticleEmitter, RibbonHandle, Vfx } from '../vfx';
 import type { CombatFx } from './fx';
@@ -222,7 +222,7 @@ export class FighterView implements StatusHost {
     const guarding = f.guarding && f.alive && !hidden;
     if (!viewed) {
       this.anchor(CHEST, tA);
-      this.guard.update(dt, guarding, tA, this.aim, s.scale, SIGNAL[f.def.element]);
+      this.guard.update(dt, guarding && !hasOwnGuard(f.def.id), tA, this.aim, s.scale, SIGNAL[f.def.element]);
     }
 
     // nameplate
