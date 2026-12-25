@@ -177,6 +177,12 @@ export class Game {
     ui.show('title');
     if (code) ui.setJoinCode(code);
     this.fx.setMusic('menu', 0.4);
+    // a phone or tablet can load the island but has nothing to play it with
+    try {
+      if (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches) {
+        ui.setStatus('Fourfold Arena is played with a keyboard and mouse. Open this link on a computer to play.', 'error');
+      }
+    } catch { /* no matchMedia: say nothing */ }
 
     const auto = this.params.get('auto');
     const autoName = this.params.get('name') ?? (this.settings.get('playerName') || 'Caller');
