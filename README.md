@@ -104,5 +104,15 @@ If the host leaves, another player takes over.
 
 ## Deploying
 
-The repository builds to a static site (`dist/`). `vercel.json` turns off automatic deployments on push,
-so a deployment only happens when one is asked for.
+The repository builds to a static site (`dist/`) and is hosted on Vercel as the project `fourfold-arena`
+(<https://fourfold-arena-eight.vercel.app/>).
+
+`vercel.json` turns off automatic deployments (`"git": { "deploymentEnabled": false }`), so an ordinary push
+does not use up a deployment. To publish what is on `master`:
+
+1. Check the build locally: `npx vite build`.
+2. Set `"deploymentEnabled": true` in `vercel.json`, commit and push. Vercel builds that commit and reports
+   the result as a `Vercel` status on the commit on GitHub.
+3. Set it back to `false` in the next commit, so later pushes stay quiet.
+
+A deployment can also be started by hand from the project's page on Vercel (Deployments, Create Deployment).
