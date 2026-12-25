@@ -9,6 +9,7 @@ import { SettingsStore, type Quality, type Settings } from '../core/settings';
 import { PUBLIC_ROOMS, Session, createTransport, makeRoomCode, quickPlay, roomFromUrl, toNetError, urlForRoom } from '../net';
 import { Environment } from '../render/environment';
 import { GameRenderer } from '../render/renderer';
+import { MoveMode } from '../sim/physics/api';
 import { Vfx } from '../render/vfx';
 import type { SimFighter } from '../sim';
 import { CharacterController, CollisionWorld } from '../sim/physics';
@@ -37,6 +38,8 @@ const WORLD_SEED = 1;
 /** Set once the player has picked a graphics quality themselves. */
 const QUALITY_CHOSEN_KEY = 'fourfold.qualityChosen';
 const EYE_DEAD_LIFT = 0.4;
+/** While burrowed the view rides this far above the ground he is travelling under (there is nothing to see below it). */
+const EYE_BURROW = 0.5;
 const TIPS = [
   'Tap guard just before a hit lands to Turn it back.',
   'Heavy attacks break a guard. Guarding costs Breath.',
@@ -633,6 +636,7 @@ export class Game {
       cf.yaw = this.intent.yaw;
       cf.pitch = this.intent.pitch;
       const b = me.body;
+      if (b.mode === MoveMode.Burrow) cf.y = Math.max(cf.y, this.query.heightAt(cf.x, cf.z) + EYE_BURROW);
       cf.speed = Math.hypot(b.vel.x, b.vel.z);
       cf.grounded = b.grounded;
       cf.sliding = b.sliding;
