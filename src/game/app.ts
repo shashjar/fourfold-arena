@@ -5,7 +5,7 @@ import { AudioEngine } from '../audio';
 import { Input } from '../core/input';
 import { GameLoop } from '../core/loop';
 import { v3, type Vec3 } from '../core/math';
-import { SettingsStore, type Settings } from '../core/settings';
+import { SettingsStore, type Quality, type Settings } from '../core/settings';
 import { PUBLIC_ROOMS, Session, createTransport, makeRoomCode, quickPlay, roomFromUrl, toNetError, urlForRoom } from '../net';
 import { Environment } from '../render/environment';
 import { GameRenderer } from '../render/renderer';
@@ -34,6 +34,8 @@ import { WorldFx } from './worldfx';
 
 const APP_VERSION = 'fa-1';
 const WORLD_SEED = 1;
+/** Set once the player has picked a graphics quality themselves. */
+const QUALITY_CHOSEN_KEY = 'fourfold.qualityChosen';
 const EYE_DEAD_LIFT = 0.4;
 const TIPS = [
   'Tap guard just before a hit lands to Turn it back.',
@@ -73,6 +75,10 @@ export class Game {
   combat: CombatLike | null = null;
   /** Photo mode: HUD and first-person hands hidden. */
   private photo = false;
+  /** Automatic step down in quality on a slow machine: see watchFrameRate. */
+  private qualityWatch = false;
+  private slowFor = 0;
+  private matchFor = 0;
   props: PropView | null = null;
 
   private readonly hud = new HudBuilder();
@@ -101,6 +107,10 @@ export class Game {
     this.ui = new GameUi(uiRoot, { settings: this.settings, input: this.input });
     this.intent = new PlayerIntent(this.input);
     this.noLock = this.params.get('nolock') === '1';
+    // not under automation: a headless browser draws a frame a second and would always be stepped down
+    let chosen = false;
+    try { chosen = localStorage.getItem(QUALITY_CHOSEN_KEY) === '1'; } catch { /* private mode */ }
+    this.qualityWatch = !chosen && !navigator.webdriver;
     this.loop = new GameLoop({
       fixedUpdate: (dt) => this.fixedUpdate(dt),
       render: (dt, alpha) => this.frame(dt, alpha),
@@ -231,7 +241,31 @@ export class Game {
       if (m && me) m.ping(kind, m.sim.aimPoint(me, 120, this.aim));
     });
     ui.on('retry', () => location.reload());
-    ui.on('settingsChanged', ({ key }) => this.onSetting(key));
+    ui.on('settingsChanged', ({ key }) => {
+      // a quality the player picked is theirs: never second-guess it
+      if (key === 'quality') { try { localStorage.setItem(QUALITY_CHOSEN_KEY, '1'); } catch { /* private mode */ } this.qualityWatch = false; }
+      this.onSetting(key);
+    });
+  }
+
+  /**
+   * A machine that cannot hold a playable frame rate at the default quality is moved down a level, once per level,
+   * and told so. Only until the player has picked a quality themselves.
+   */
+  private watchFrameRate(dt: number, inMatch: boolean): void {
+    if (!this.qualityWatch || !inMatch || document.hidden || this.ui.screen !== null) { this.slowFor = 0; return; }
+    this.matchFor += dt;
+    if (this.matchFor < 6) return; // shaders and the island are still warming up
+    if (this.loop.fps < 27) this.slowFor += dt; else this.slowFor = Math.max(0, this.slowFor - dt * 2);
+    if (this.slowFor < 5) return;
+    const q = this.settings.get('quality');
+    if (q === 'low') { this.qualityWatch = false; return; }
+    const next: Quality = q === 'high' ? 'medium' : 'low';
+    this.settings.set('quality', next);
+    this.onSetting('quality');
+    this.ui.toast(`Frame rate was low, so graphics are now on ${next === 'low' ? 'Low' : 'Medium'}. You can change this in Settings.`);
+    this.slowFor = 0;
+    this.matchFor = 0;
   }
 
   private onSetting(key: keyof Settings | 'bindings'): void {
@@ -577,6 +611,7 @@ export class Game {
       if (this.photo) ui.toast('Photo mode. Press P again to bring the HUD back.');
     }
     if (this.combat) this.combat.hideHands = this.photo;
+    this.watchFrameRate(dt, !!m);
     if (ui.wantsPointer && this.input.locked) this.input.exitLock();
 
     const cf = this.camFrame;
