@@ -3,5 +3,5 @@
   "framework": "vite",
   "buildCommand": "npx vite build",
   "outputDirectory": "dist",
-  "git": { "deploymentEnabled": false }
+  "git": { "deploymentEnabled": true }
 }
