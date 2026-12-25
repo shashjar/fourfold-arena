@@ -316,7 +316,9 @@ void main() {
     a = inside * clamp(base + fillA, 0.0, 1.0) * 0.75;
     col = c * (0.75 + 0.5 * filled);
     emit = c * (outline * (2.0 + 1.5 * urgent * blink) + innerGlow * 0.5 + front * 2.6 + trail * 0.55 + filled * 0.12);
-    emit += c * inside * flash * 3.5 + vec3(1.0) * outline * flash * 2.0;
+    // the landing flash: the rim and a soft inner band, not the whole shape (a filled flash whites out the
+    // ground under large attacks, and under whatever the attack itself draws there)
+    emit += c * (inside * 0.6 + innerGlow * 1.8) * flash + vec3(1.0) * outline * flash * 1.6;
     a *= fade * vColor.a * (1.0 - landed * 0.6);
     emit *= fade * vColor.a;
   }

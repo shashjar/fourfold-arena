@@ -166,6 +166,20 @@ const ownGuards = new Set<string>();
 export const skinOwnsGuard = (fighterId: string): void => { ownGuards.add(fighterId); };
 export const hasOwnGuard = (fighterId: string): boolean => ownGuards.has(fighterId);
 
+const ownFalls = new Set<string>();
+/**
+ * A fighter whose skin draws its own knock-out (a creature that comes apart rather than falling over): the
+ * body is hidden the moment it is knocked out and the shared knock-out burst is not drawn. The skin draws the
+ * rest from the simulation's `ko` event.
+ */
+export const skinOwnsFall = (fighterId: string): void => { ownFalls.add(fighterId); };
+export const hasOwnFall = (fighterId: string): boolean => ownFalls.has(fighterId);
+
+const ownDashes = new Set<string>();
+/** A fighter whose skin draws its own dashes: the shared streaks and air burst are not drawn for it. */
+export const skinOwnsDash = (fighterId: string): void => { ownDashes.add(fighterId); };
+export const hasOwnDash = (fighterId: string): boolean => ownDashes.has(fighterId);
+
 /** Installed once by the presentation core. */
 export function setSkinFallbacks(f: SkinFallbacks): void { fallbacks = f; }
 

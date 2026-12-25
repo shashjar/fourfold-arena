@@ -5,6 +5,7 @@
 import { v3 } from '../../core/math';
 import { MoveMode } from '../../sim/physics/api';
 import { Surface } from '../../world/api';
+import { hasOwnDash } from '../skins/api';
 import { UP, footSound, puff, ring, setV, sfx, stamp, surfaceDust } from '../skins/util';
 import type { FighterView, Stage } from './fighters';
 import { FEET } from './status';
@@ -112,7 +113,7 @@ export function bodyEvent(st: Stage, v: FighterView, what: BodyWhat, power: numb
       sfx(audio, 'dash', mine ? null : at, mine ? 0.7 : 0.95);
       const sp = Math.hypot(b.vel.x, b.vel.y, b.vel.z) || 1;
       setV(tB, -b.vel.x / sp, -b.vel.y / sp, -b.vel.z / sp);
-      puff(vfx, 'airBurst', at, 1.1 * k, undefined, mine ? 0.5 : 1, tB);
+      if (!hasOwnDash(f.def.id)) puff(vfx, 'airBurst', at, 1.1 * k, undefined, mine ? 0.5 : 1, tB);
       if (b.grounded && !wet) puff(vfx, 'dust', setV(tA, feet.x, feet.y + 0.08, feet.z), 0.9 * k, dust, 1);
       if (mine) st.fx.feel.punchFov(8);
       break;

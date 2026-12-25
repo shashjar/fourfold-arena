@@ -20,7 +20,7 @@ import type { Sim } from '../../sim/sim';
 import { HitFlag, Status, TUNING, type Fighter, type FighterDef, type HitResult, type SimEvents } from '../../sim/types';
 import { FirstPersonRig, createFpState, type FpState } from '../avatar';
 import type { GameRenderer } from '../renderer';
-import { actionSkin, cueSkin, hitSkin, runSkinStarts } from '../skins/api';
+import { actionSkin, cueSkin, hasOwnFall, hitSkin, runSkinStarts } from '../skins/api';
 import { installChemSkins } from '../skins/chem';
 import { disposeDefaultSkins, installDefaultSkins } from '../skins/defaults';
 import { PALETTE, SIGNAL, UP, fitToEye, flashAt, impactSound, puff, ring, setEye, setV, sfx, vfxElement, weightScale } from '../skins/util';
@@ -461,10 +461,14 @@ export class CombatView implements Stage, BodyAnchors {
     const el = r.element;
 
     // 1. the blow lands: element impact at the hit point, scaled by weight
-    const size = weightScale(r.weight) * (blocked || shielded ? 0.5 : 1) * (world ? 0.45 : 1) * (killed ? 1.25 : 1);
+    // (a light blow whose ability draws its own impact keeps only a small shared one, so a jab does not
+    // land looking like every other jab)
+    const skin = hitSkin(r.ability);
+    const size = weightScale(r.weight) * (blocked || shielded ? 0.5 : 1) * (world ? 0.45 : 1) * (killed ? 1.25 : 1)
+      * (skin && !heavy && !killed ? 0.55 : 1);
     vfx.impact(vfxElement(el), point, back, fitToEye(point, size, 0.35, 0.08));
-    if (r.ability) {
-      try { hitSkin(r.ability)?.(fx, r); } catch (err) { console.error(`[combat] hit skin for "${r.ability}" failed`, err); }
+    if (skin) {
+      try { skin(fx, r); } catch (err) { console.error(`[combat] hit skin for "${r.ability}" failed`, err); }
     }
 
     // 2. sound in three layers: a transient, the element's body, a sub drop on heavies
@@ -610,9 +614,12 @@ export class CombatView implements Stage, BodyAnchors {
     const k = v.state.scale;
     const el = e.victim.def.element;
     const at = setV(tA, b.pos.x, b.pos.y + v.tall * 0.55, b.pos.z);
+    // a body that comes apart its own way is gone at once; its skin draws what is left
+    const ownFall = hasOwnFall(e.victim.def.id);
+    if (ownFall && !mine) v.avatar.setVisible(false);
     // the burst: their element leaves them
     const tint = e.victim.def.colors[0];
-    if (!mine) {
+    if (!mine && !ownFall) {
       flashAt(vfx, at, 2.4 * k, 0xffffff, 0.14, true);
       ring(vfx, at, 3.2 * k, tint, 0.5, 2.6, 0, UP);
       ring(vfx, at, 1.9 * k, 0xffffff, 0.32, 3, 0, UP, 0);
@@ -636,6 +643,7 @@ export class CombatView implements Stage, BodyAnchors {
     const v = this.views.get(e.f.id);
     if (!v) return;
     v.avatar.respawn();
+    if (hasOwnFall(e.f.def.id)) v.avatar.setVisible(!v.firstPerson);
     const vfx = this.vfx, b = e.f.body;
     const mine = e.f.id === this.viewId;
     const k = v.state.scale;

@@ -14,7 +14,10 @@ import { RENDER_ORDER } from '../../shared';
 import type {
   Curve, EffectParams, MeshEffectDef, MeshEffectHandle, ParticleDef, ParticleEmitter, ParticleOverrides, ParticlePreset, RibbonDef, RibbonHandle, Vfx,
 } from '../../vfx';
-import { skinAction, skinCue, skinHit, skinProjectile, skinZone, type ActionView, type EntityView, type FxCtx } from '../api';
+import { skinAction, skinCue, skinHit, skinOwnsDash, skinProjectile, skinZone, type ActionView, type EntityView, type FxCtx } from '../api';
+
+// Her Skip is a gust she rides: the wind lines drawn below are the whole of it, without the shared dash streaks.
+skinOwnsDash('miri');
 import { UP, copyV, eyeDistance, fitToEye, flatDir, puff, rand01, setV, sfx, sfxLoop, stamp, surfaceDust, unit } from '../util';
 
 // ---------------------------------------------------------------------------

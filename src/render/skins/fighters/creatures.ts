@@ -20,7 +20,9 @@ import {
   type EffectParams, type LightHandle, type LightningDef, type MeshEffectHandle, type ParticleDef, type ParticleEmitter, type ParticleOverrides,
   type ParticlePreset, type RibbonHandle, type Vfx,
 } from '../../vfx';
-import { skinAction, skinCue, skinHit, skinProjectile, skinStart, skinZone, type ActionView, type EntityView, type FxCtx } from '../api';
+import {
+  skinAction, skinCue, skinHit, skinOwnsDash, skinOwnsFall, skinProjectile, skinStart, skinZone, type ActionView, type EntityView, type FxCtx,
+} from '../api';
 import { UP, chunks, copyV, fitToEye, flashAt, flatDir, puff, rand01, ring, setV, sfx, sfxLoop, stamp, unit } from '../util';
 
 // ---------------------------------------------------------------------------
@@ -229,6 +231,10 @@ function watchFalls(fx: FxCtx): void {
 }
 // armed as soon as a view exists, so the first creature to fall already comes apart its own way
 skinStart(watchFalls);
+// none of them falls over like a person: the body goes at once and the break-up below is all that is left
+for (const id of ['creature.ashmote', 'creature.brinecough', 'creature.slagback', 'creature.unrung']) skinOwnsFall(id);
+// Scatter is blown ash, not a streak of light
+skinOwnsDash('creature.ashmote');
 
 /**
  * A cloud that keeps pouring off the body for `seconds` and then stops by itself. Knock-outs have no per-frame

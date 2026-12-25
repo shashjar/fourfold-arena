@@ -10,7 +10,7 @@ import type { Sim } from '../../sim/sim';
 import { Status, type AbilityDef, type ElementId, type Fighter, type FighterDef } from '../../sim/types';
 import { Avatar, FirstPersonRig, Nameplate, createAvatarState, statusBits, type AvatarState, type MaterialFactory } from '../avatar';
 import { stylizedMaterial } from '../materials';
-import { hasOwnGuard, type ActionView } from '../skins/api';
+import { hasOwnDash, hasOwnGuard, type ActionView } from '../skins/api';
 import { SIGNAL, setV, sfxLoop } from '../skins/util';
 import type { ParticleEmitter, RibbonHandle, Vfx } from '../vfx';
 import type { CombatFx } from './fx';
@@ -283,7 +283,7 @@ export class FighterView implements StatusHost {
     }
 
     // dash: two streaks off the body
-    const dashing = active && b.mode === MoveMode.Dash && !mine;
+    const dashing = active && b.mode === MoveMode.Dash && !mine && !hasOwnDash(f.def.id);
     if (dashing) {
       if (!this.dashA) {
         const c = f.def.colors[2];
