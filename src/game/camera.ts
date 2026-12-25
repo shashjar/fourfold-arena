@@ -6,6 +6,9 @@ import * as THREE from 'three';
 import { clamp, damp, DEG } from '../core/math';
 
 /** Critically damped spring toward zero with an impulse API. */
+/** Longest integration step for the feel springs, seconds. */
+const SPRING_STEP = 1 / 240;
+
 class Spring {
   x = 0;
   v = 0;
@@ -13,10 +16,16 @@ class Spring {
   add(impulse: number): void { this.v += impulse; }
   set(x: number): void { this.x = x; }
   step(dt: number): number {
+    // Small fixed sub-steps: one long frame (a hitch, a slow machine) must not make the spring blow up.
     const w = this.freq * Math.PI * 2;
-    const a = -w * w * this.x - 2 * this.dampRatio * w * this.v;
-    this.v += a * dt;
-    this.x += this.v * dt;
+    const n = Math.min(64, Math.max(1, Math.ceil(dt / SPRING_STEP)));
+    const h = dt / n;
+    for (let i = 0; i < n; i++) {
+      const a = -w * w * this.x - 2 * this.dampRatio * w * this.v;
+      this.v += a * h;
+      this.x += this.v * h;
+    }
+    if (!Number.isFinite(this.x) || !Number.isFinite(this.v)) { this.x = 0; this.v = 0; }
     return this.x;
   }
 }

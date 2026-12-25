@@ -139,7 +139,6 @@ export class Game {
       await nextFrame();
 
       this.vfx = new Vfx(this.gr.scene, { quality: s.get('quality'), groundHeight: (x, z) => this.query.heightAt(x, z) });
-      this.vfx.onShake = (strength) => this.cam.shake(strength);
       this.vfx.onFlash = (strength) => this.env.flash(strength);
       this.fx = new WorldFx(this.env, this.audio, this.world, this.query);
       this.explore = new Explore({

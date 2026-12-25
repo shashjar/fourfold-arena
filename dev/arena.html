@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fourfold Arena · combat test arena</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #0b0f14; overflow: hidden; font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; }
+      canvas { display: block; width: 100vw; height: 100vh; }
+      #info {
+        position: fixed; left: 12px; bottom: 10px; color: #e8eef6; opacity: 0.82;
+        font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        text-shadow: 0 1px 2px #000; pointer-events: none; white-space: pre;
+      }
+      #help {
+        position: fixed; right: 12px; top: 10px; color: #e8eef6; opacity: 0.7; text-align: right;
+        font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        text-shadow: 0 1px 2px #000; pointer-events: none; white-space: pre;
+      }
+      #overlay { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+      #reticle { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: #fff; opacity: 0.75; box-shadow: 0 0 2px #000; }
+      #marker { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; opacity: 0; }
+      #marker i { position: absolute; width: 11px; height: 2.5px; background: currentColor; border-radius: 2px; box-shadow: 0 0 2px rgba(0,0,0,.7); }
+      #marker i:nth-child(1) { left: 0; top: 4px; transform: rotate(45deg); }
+      #marker i:nth-child(2) { right: 0; top: 4px; transform: rotate(-45deg); }
+      #marker i:nth-child(3) { left: 0; bottom: 4px; transform: rotate(-45deg); }
+      #marker i:nth-child(4) { right: 0; bottom: 4px; transform: rotate(45deg); }
+      .num { position: absolute; transform: translate(-50%, -50%); font-weight: 800; font-size: 20px; color: #fff; white-space: nowrap;
+        text-shadow: 0 2px 0 rgba(20,16,12,.85), 0 0 6px rgba(0,0,0,.5); letter-spacing: 0.02em; will-change: transform, opacity; }
+      .num.heavy { font-size: 28px; color: #ffd45e; }
+      .num.reaction { font-size: 24px; color: #ff8a4c; }
+      .num.heal { color: #7be08e; }
+      .num.blocked { font-size: 16px; color: #b9c2cc; }
+      .num small { display: block; font-size: 0.62em; letter-spacing: 0.14em; text-align: center; }
+      #from { position: absolute; left: 50%; top: 50%; width: 260px; height: 260px; margin: -130px 0 0 -130px; opacity: 0; }
+      #from::before { content: ""; position: absolute; left: 50%; top: 0; width: 90px; height: 16px; margin-left: -45px; border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+        background: radial-gradient(ellipse at 50% 100%, rgba(255,70,50,.95), rgba(255,70,50,0) 70%); }
+      #feed { position: absolute; right: 14px; top: 64px; text-align: right; color: #fff; font-size: 13px; text-shadow: 0 1px 2px #000; }
+      #feed div { margin-bottom: 3px; background: rgba(10,12,16,.45); padding: 2px 8px; border-radius: 3px; display: inline-block; clear: both; float: right; }
+      #tint { position: absolute; inset: 0; opacity: 0; }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="overlay">
+      <div id="tint"></div>
+      <div id="from"></div>
+      <div id="reticle"></div>
+      <div id="marker"><i></i><i></i><i></i><i></i></div>
+      <div id="feed"></div>
+    </div>
+    <div id="info"></div>
+    <div id="help"></div>
+    <script type="module" src="./arena.ts"></script>
+  </body>
+</html>

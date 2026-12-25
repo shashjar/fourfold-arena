@@ -4,6 +4,7 @@
 import type { AudioEngine } from '../audio';
 import type { Vec3 } from '../core/math';
 import type { Quality } from '../core/settings';
+import { CombatView } from '../render/combat';
 import type { GameRenderer } from '../render/renderer';
 import type { Vfx } from '../render/vfx';
 import type { Sim } from '../sim';
@@ -44,8 +45,8 @@ export interface CombatLike {
 
 export const GAME_MODES: Record<string, ModeDef> = ALL_MODES;
 
-export function createCombatView(_deps: CombatDeps): CombatLike | null {
-  return null;
+export function createCombatView(deps: CombatDeps): CombatLike | null {
+  return new CombatView(deps);
 }
 
 export function createBots(sim: Sim, _world: WorldData): BotDriver {

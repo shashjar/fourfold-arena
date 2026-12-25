@@ -57,6 +57,15 @@ export interface FxCtx {
   feet(fighterId: number, out: Vec3): Vec3;
   /** Ground height for decals and ground effects. */
   ground(x: number, z: number): number;
+  /**
+   * First person only. The arms are drawn over the world, so a small effect placed at `hand()` of the viewed
+   * fighter hides behind the fist. `fpHold` draws `object` with the arms instead, held at the palm (its position is
+   * updated every frame, in camera space: +Y is up on screen, −Z is away from the eye; scale and rotate it freely).
+   * Returns false and does nothing when `fighterId` is not the viewed fighter. Take it back with `fpRelease`; the
+   * caller keeps ownership of geometry and materials.
+   */
+  fpHold(fighterId: number, side: -1 | 1, object: THREE.Object3D): boolean;
+  fpRelease(object: THREE.Object3D): void;
 }
 
 /** Lives as long as its entity. Create effects in the skin function, move them in update, finish them in end. */
@@ -84,12 +93,23 @@ export interface ActionEvent {
   pose: PoseId;
 }
 /**
- * Cast effects at the fighter's body for one ability: gather glow during the
- * windup, burst and sound at release. May return a per-frame updater that runs
- * while the action lasts (charging glow, sustained jets); it receives the
- * current charge and is dropped when the action ends or is cancelled.
+ * Effects that live as long as one phase of an action. The presentation layer calls `update` every frame
+ * while the fighter stays in the action, and `end` exactly once when the next action event of that fighter
+ * arrives, the action finishes, or the fighter is knocked out or removed: stop emitters, loops and lights there.
  */
-export type ActionSkin = (fx: FxCtx, ev: ActionEvent) => ((dt: number, charge: number, phase: 'windup' | 'charge' | 'sustain' | 'recover') => void) | void;
+export interface ActionView {
+  update?(dt: number, charge: number, phase: 'windup' | 'charge' | 'sustain' | 'recover'): void;
+  end?(): void;
+}
+/**
+ * Cast effects at the fighter's body for one ability: gather glow during the
+ * windup, burst and sound at release. It is called for every action event
+ * (windup, release, sustainEnd, cancel). May return a per-frame updater that runs
+ * while the action lasts (charging glow, sustained jets); it receives the
+ * current charge and is dropped when the action ends or is cancelled. Return an
+ * `ActionView` instead when the effects need releasing (anything with a handle).
+ */
+export type ActionSkin = (fx: FxCtx, ev: ActionEvent) => ((dt: number, charge: number, phase: 'windup' | 'charge' | 'sustain' | 'recover') => void) | ActionView | void;
 
 /** Extra flourish when a hit of a specific ability lands (on top of the generic element impact). */
 export type HitSkin = (fx: FxCtx, res: HitResult) => void;
