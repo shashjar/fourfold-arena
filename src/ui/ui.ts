@@ -401,6 +401,11 @@ export class GameUi extends Emitter<UiEvents> implements UiHost {
     super.emit(type, payload);
   }
 
+  openModes(): void {
+    this.setStack([]);
+    this.scoreboard.show(true);
+  }
+
   copyInvite(): void {
     const room = this._room;
     if (!room) return;

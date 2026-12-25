@@ -15,6 +15,8 @@ export interface UiHost {
   confirm(opts: ConfirmOptions): Promise<boolean>;
   /** Copy the invite link, toast, and emit `copyLink`. */
   copyInvite(): void;
+  /** Close the menus and show the scoreboard pinned open, with its mode launcher and the mouse free. */
+  openModes(): void;
   /** Key bindings were changed by the settings screen. */
   keysChanged(): void;
   readonly room: RoomInfo | null;

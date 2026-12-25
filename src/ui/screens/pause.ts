@@ -25,6 +25,7 @@ export class PauseScreen implements ScreenView {
         this.room,
         h('div', 'ff-pause__list',
           item('ff-btn--primary ff-btn--big', 'play', 'Resume', () => { host.back(); }),
+          item('', 'trophy', 'Game modes', () => host.openModes()),
           item('', 'people', 'Fighter', () => host.open('fighters')),
           item('', 'gear', 'Settings', () => host.open('settings')),
           item('', 'help', 'How to play', () => host.open('help')),

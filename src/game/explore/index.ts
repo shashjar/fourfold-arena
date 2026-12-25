@@ -1100,6 +1100,7 @@ export class Explore {
     if (fresh && guide.celebrating(clock) < 0 && nextFirstStep(this.isLessonDone) < 0) {
       this.settings.set('seenTutorial', true);
       this.ui.toast('That is the start of it. The eight lesson stones on the Tuning Green teach the rest.', 'info');
+      this.ui.toast('Tap Tab for the scoreboard, where duels and the other game modes start.', 'info');
     }
   }
 
