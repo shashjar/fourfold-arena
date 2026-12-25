@@ -123,7 +123,6 @@ export function buildChimeSeeds(site: Site): void {
   const seed = (x: number, y: number, z: number): void => {
     const i = index++;
     site.poi('chimeSeed', `chime:${i}`, 'Chime-seed', x, y, z, 1.5, { index: i, note: 72 + SEED_SCALE[i % SEED_SCALE.length] });
-    data.props.push({ kind: 'bellSmall', x, y: y - 0.3, z, s: 1, sy: 1, yaw: i * 2.399963, tint: (i * 0.381966) % 1 });
   };
   /** A seed hovering at chest height over whatever can be stood on at a point (below `cap`). */
   const over = (x: number, z: number, cap = Infinity, lift = 1.05): void => {
