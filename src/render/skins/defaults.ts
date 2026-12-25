@@ -1260,16 +1260,18 @@ function telegraphCue(fx: FxCtx, cue: Cue): void {
   const owner = fx.sim.fighters.get(cue.owner);
   const color = SIGNAL[owner ? owner.def.element : 'neutral'];
   const dur = Math.max(0.1, cue.dur);
+  // your own warning starts at your feet and you already know where you are aiming: draw it at half strength
+  const own = cue.owner === fx.viewId ? 0.5 : 1;
   switch (cue.name) {
     case 'telegraph.circle':
-      fx.vfx.telegraph({ shape: 'circle', pos: cue.pos, radius: Math.max(0.3, cue.scale), duration: dur, color });
+      fx.vfx.telegraph({ shape: 'circle', pos: cue.pos, radius: Math.max(0.3, cue.scale), duration: dur, color, alpha: own });
       break;
     case 'telegraph.line':
       // (narrow and half strength: whoever stands in the lane sees it end-on, where a full-strength band hides the fight)
-      fx.vfx.telegraph({ shape: 'line', pos: cue.pos, radius: cue.scale, length: Math.max(0.5, cue.scale), width: 1.1, duration: dur, color, dir: cue.dir, alpha: 0.4 });
+      fx.vfx.telegraph({ shape: 'line', pos: cue.pos, radius: cue.scale, length: Math.max(0.5, cue.scale), width: 1.1, duration: dur, color, dir: cue.dir, alpha: 0.4 * own });
       break;
     case 'telegraph.cone':
-      fx.vfx.telegraph({ shape: 'cone', pos: cue.pos, radius: Math.max(0.5, cue.scale), angle: Math.PI / 3, duration: dur, color, dir: cue.dir });
+      fx.vfx.telegraph({ shape: 'cone', pos: cue.pos, radius: Math.max(0.5, cue.scale), angle: Math.PI / 3, duration: dur, color, dir: cue.dir, alpha: own });
       break;
     default:
       break;
