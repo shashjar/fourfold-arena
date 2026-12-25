@@ -71,6 +71,8 @@ export class Game {
   session: Session | null = null;
   match: Match | null = null;
   combat: CombatLike | null = null;
+  /** Photo mode: HUD and first-person hands hidden. */
+  private photo = false;
   props: PropView | null = null;
 
   private readonly hud = new HudBuilder();
@@ -568,6 +570,13 @@ export class Game {
     const me = m?.me ?? null;
     ui.update(dt);
     this.input.uiCapture = ui.capturesInput;
+    // photo mode: P hides the HUD and the hands until it is pressed again or a screen opens
+    if (this.photo && (!m || ui.screen !== null)) this.photo = false;
+    else if (m && ui.screen === null && this.input.pressed('photo')) {
+      this.photo = !this.photo;
+      if (this.photo) ui.toast('Photo mode. Press P again to bring the HUD back.');
+    }
+    if (this.combat) this.combat.hideHands = this.photo;
     if (ui.wantsPointer && this.input.locked) this.input.exitLock();
 
     const cf = this.camFrame;
@@ -635,7 +644,7 @@ export class Game {
     const hf = this.hudFrame;
     hf.yaw = this.camFrame.yaw;
     hf.fps = this.loop.fps;
-    hf.visible = !!m && ui.screen === null;
+    hf.visible = !!m && ui.screen === null && !this.photo;
     const fx = this.screenFx;
     fx.underwater = this.fx.underwater;
     hf.fx = fx;

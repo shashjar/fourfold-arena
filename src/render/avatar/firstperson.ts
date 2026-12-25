@@ -112,6 +112,8 @@ export class FirstPersonRig {
 
   /** Parent this to the first-person camera (or place it at the camera): the camera sits at its origin looking down -Z. */
   readonly group = new THREE.Group();
+  /** Camera-space metres added to the rig's height: negative lowers the hands in the view. Set by the owner. */
+  offsetY = 0;
 
   private readonly factory: MaterialFactory;
   private key = 'fallback';
@@ -362,7 +364,7 @@ export class FirstPersonRig {
 
     const g = this.group;
     const k = this.k;
-    g.position.set(bobX * k, (bobY + this.dip + this.air - this.wSlide * 0.03) * k, 0);
+    g.position.set(bobX * k, (bobY + this.dip + this.air - this.wSlide * 0.03) * k + this.offsetY, 0);
     g.quaternion.setFromEuler(_e.set(this.kp + this.swayPitch + this.dip * 0.6, this.swayYaw, this.kr + bobX * 1.2 + this.wSlide * 0.12, 'YXZ'));
     g.updateMatrix();
 

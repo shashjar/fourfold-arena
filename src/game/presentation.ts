@@ -40,6 +40,8 @@ export interface CombatLike {
   update(dt: number): void;
   setQuality(q: Quality): void;
   emote(fighterId: number, index: number): void;
+  /** Photo mode: do not draw the first-person hands. */
+  hideHands: boolean;
   dispose(): void;
 }
 
